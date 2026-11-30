@@ -1,0 +1,412 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign in</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <script src="/brand.js"></script>
+  <style>
+    :root {
+      --ink: #0b1220;
+      --ink-2: #111c33;
+      --line: #e3e8ef;
+      --accent: #2563eb;
+      --muted: #667085;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      color: #101828;
+      background: #fff;
+    }
+
+    .shell {
+      display: grid;
+      grid-template-columns: 1.1fr 1fr;
+      min-height: 100vh;
+    }
+
+    /* ---------- left: brand panel ---------- */
+
+    .brand-pane {
+      position: relative;
+      overflow: hidden;
+      padding: 3rem;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      color: #eaf0fb;
+      background:
+        radial-gradient(1100px 500px at 15% -10%, #1e3a8a 0%, transparent 60%),
+        linear-gradient(160deg, var(--ink-2) 0%, var(--ink) 70%);
+    }
+
+    /* Faint grid, like a warehouse floor plan. */
+    .brand-pane::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(255, 255, 255, .055) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, .055) 1px, transparent 1px);
+      background-size: 46px 46px;
+      mask-image: radial-gradient(900px 600px at 25% 25%, #000 35%, transparent 80%);
+      pointer-events: none;
+    }
+
+    .brand-mark {
+      display: flex;
+      align-items: center;
+      gap: .75rem;
+      position: relative;
+    }
+    .brand-mark svg { flex: none; }
+    .brand-name { font-size: 1.05rem; font-weight: 650; letter-spacing: .01em; }
+    .brand-tag { font-size: .78rem; color: #9db3d8; }
+
+    .pitch { position: relative; max-width: 30rem; }
+    .pitch h1 {
+      font-size: clamp(1.6rem, 2.6vw, 2.3rem);
+      font-weight: 680;
+      line-height: 1.2;
+      letter-spacing: -.02em;
+      margin: 0 0 .75rem;
+    }
+    .pitch p { color: #a9bddd; font-size: .95rem; line-height: 1.6; margin: 0 0 1.75rem; }
+
+    .capabilities { list-style: none; margin: 0; padding: 0; display: grid; gap: .7rem; }
+    .capabilities li {
+      display: flex; align-items: flex-start; gap: .65rem;
+      font-size: .875rem; color: #cfdcf2;
+    }
+    .capabilities svg { flex: none; margin-top: .15rem; color: #60a5fa; }
+
+    /* Conveyor of crates along the bottom. */
+    .conveyor { position: relative; height: 54px; }
+    .conveyor .rail {
+      position: absolute; left: 0; right: 0; bottom: 10px; height: 2px;
+      background: linear-gradient(90deg, transparent, rgba(96,165,250,.55), transparent);
+    }
+    .crate {
+      position: absolute; bottom: 14px; width: 22px; height: 18px; border-radius: 3px;
+      background: rgba(96, 165, 250, .16);
+      border: 1px solid rgba(147, 197, 253, .5);
+      animation: travel 9s linear infinite;
+    }
+    .crate::after {
+      content: ""; position: absolute; left: 3px; right: 3px; top: 6px; height: 1px;
+      background: rgba(147, 197, 253, .45);
+    }
+    .crate:nth-child(2) { animation-delay: 0s; }
+    .crate:nth-child(3) { animation-delay: 2.2s; height: 24px; }
+    .crate:nth-child(4) { animation-delay: 4.4s; }
+    .crate:nth-child(5) { animation-delay: 6.6s; height: 14px; }
+
+    @keyframes travel {
+      from { transform: translateX(-40px); opacity: 0; }
+      12%  { opacity: 1; }
+      88%  { opacity: 1; }
+      to   { transform: translateX(calc(100% + 40px)); opacity: 0; }
+    }
+
+    /* ---------- right: form ---------- */
+
+    .form-pane {
+      display: flex; align-items: center; justify-content: center;
+      padding: 2.5rem 1.5rem;
+    }
+    .form-card { width: 100%; max-width: 23rem; }
+
+    .form-card h2 {
+      font-size: 1.5rem; font-weight: 650; letter-spacing: -.015em; margin: 0 0 .35rem;
+    }
+    .form-card .sub { color: var(--muted); font-size: .9rem; margin: 0 0 1.75rem; }
+
+    .form-label { font-size: .82rem; font-weight: 550; color: #344054; margin-bottom: .35rem; }
+
+    .form-control {
+      border-color: var(--line);
+      padding: .6rem .75rem;
+      font-size: .95rem;
+      border-radius: .5rem;
+    }
+    .form-control:focus {
+      border-color: #93b4fc;
+      box-shadow: 0 0 0 4px rgba(37, 99, 235, .12);
+    }
+
+    .pw-wrap { position: relative; }
+    .pw-wrap .form-control { padding-right: 3.1rem; }
+    .pw-toggle {
+      position: absolute; top: 50%; right: .4rem; transform: translateY(-50%);
+      border: 0; background: none; color: var(--muted);
+      font-size: .75rem; font-weight: 550; padding: .3rem .45rem; border-radius: .35rem;
+      cursor: pointer;
+    }
+    .pw-toggle:hover { color: #101828; background: #f2f4f7; }
+
+    .btn-signin {
+      width: 100%; padding: .65rem; font-size: .95rem; font-weight: 600;
+      border: 0; border-radius: .5rem; color: #fff; background: var(--accent);
+      display: inline-flex; align-items: center; justify-content: center; gap: .5rem;
+    }
+    .btn-signin:hover:not(:disabled) { background: #1d4ed8; }
+    .btn-signin:disabled { opacity: .65; }
+
+    .hint { font-size: .78rem; color: var(--muted); }
+
+    .alert-login {
+      display: flex; gap: .6rem; align-items: flex-start;
+      background: #fef3f2; border: 1px solid #fecdca; color: #912018;
+      border-radius: .5rem; padding: .65rem .75rem; font-size: .85rem;
+      margin-bottom: 1rem;
+    }
+    .alert-login svg { flex: none; margin-top: .1rem; }
+
+    .caps { display: none; margin-top: .4rem; font-size: .78rem; color: #b54708; }
+    .caps.on { display: block; }
+
+    .readonly-chip {
+      display: inline-flex; align-items: center; gap: .4rem;
+      font-size: .72rem; color: #3538cd;
+      background: #eef4ff; border: 1px solid #c7d7fe;
+      border-radius: 999px; padding: .25rem .6rem;
+    }
+
+    @media (max-width: 860px) {
+      .shell { grid-template-columns: 1fr; }
+      .brand-pane { padding: 2rem 1.5rem; gap: 1.75rem; }
+      .pitch h1 { font-size: 1.45rem; }
+      .capabilities, .conveyor { display: none; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .crate { animation: none; }
+      .crate:nth-child(2) { left: 8%; }
+      .crate:nth-child(3) { left: 30%; }
+      .crate:nth-child(4) { left: 52%; }
+      .crate:nth-child(5) { left: 74%; }
+    }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <!-- ---------------- brand panel ---------------- -->
+    <section class="brand-pane">
+      <div class="brand-mark">
+        <!-- Warehouse: roof over stacked racks -->
+        <svg width="34" height="34" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M2 9.6 12 4l10 5.6" stroke="#60a5fa" stroke-width="1.6"
+                stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M4 10.8V20h16v-9.2" stroke="#93c5fd" stroke-width="1.6"
+                stroke-linecap="round" stroke-linejoin="round"/>
+          <rect x="7" y="13" width="4.2" height="3.1" rx=".5" fill="#60a5fa" opacity=".85"/>
+          <rect x="12.8" y="13" width="4.2" height="3.1" rx=".5" fill="#60a5fa" opacity=".5"/>
+          <rect x="7" y="16.9" width="10" height="3.1" rx=".5" fill="#93c5fd" opacity=".35"/>
+        </svg>
+        <!-- Text filled from /brand.js so the name is defined in one place. -->
+        <div>
+          <div class="brand-name" id="brandName"></div>
+          <div class="brand-tag" id="brandTag"></div>
+        </div>
+      </div>
+
+      <div class="pitch">
+        <h1>Every table, every audit trail, one view.</h1>
+        <p id="brandDesc"></p>
+
+        <ul class="capabilities">
+          <li>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <ellipse cx="12" cy="6" rx="8" ry="3" stroke="currentColor" stroke-width="1.7"/>
+              <path d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"
+                    stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+            </svg>
+            <span>Complete coverage of every table in the schema</span>
+          </li>
+          <li>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M4 19V5M4 19h16" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+              <rect x="7.5" y="12" width="2.8" height="5" rx=".6" fill="currentColor"/>
+              <rect x="12" y="8.5" width="2.8" height="8.5" rx=".6" fill="currentColor" opacity=".75"/>
+              <rect x="16.5" y="10.5" width="2.8" height="6.5" rx=".6" fill="currentColor" opacity=".5"/>
+            </svg>
+            <span>Aggregated metrics and trends, ready to read</span>
+          </li>
+          <li>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M12 3 20 6.4v5.3c0 4.3-3.2 8-8 9.3-4.8-1.3-8-5-8-9.3V6.4L12 3Z"
+                    stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+              <path d="m9 12 2.2 2.2L15.5 10" stroke="currentColor" stroke-width="1.7"
+                    stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <span>Read-only by design: nothing is written to your database</span>
+          </li>
+        </ul>
+      </div>
+
+      <div class="conveyor" aria-hidden="true">
+        <div class="rail"></div>
+        <div class="crate"></div>
+        <div class="crate"></div>
+        <div class="crate"></div>
+        <div class="crate"></div>
+      </div>
+    </section>
+
+    <!-- ---------------- sign-in form ---------------- -->
+    <section class="form-pane">
+      <div class="form-card">
+        <h2>Sign in</h2>
+        <p class="sub">Use your Agastya account email and password.</p>
+
+        <div id="error" class="alert-login" role="alert" aria-live="polite" hidden>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.7"/>
+            <path d="M12 7.6v5M12 16.2h.01" stroke="currentColor" stroke-width="1.8"
+                  stroke-linecap="round"/>
+          </svg>
+          <span id="errorText"></span>
+        </div>
+
+        <form id="form" novalidate>
+          <div class="mb-3">
+            <label class="form-label" for="email">Email</label>
+            <input class="form-control" type="email" id="email" name="email"
+                   placeholder="you@agastya.org" autocomplete="username"
+                   required autofocus spellcheck="false">
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label" for="password">Password</label>
+            <div class="pw-wrap">
+              <input class="form-control" type="password" id="password" name="password"
+                     autocomplete="current-password" required>
+              <button class="pw-toggle" type="button" id="pwToggle"
+                      aria-label="Show password" aria-pressed="false">Show</button>
+            </div>
+            <div class="caps" id="caps">Caps Lock appears to be on.</div>
+          </div>
+
+          <button class="btn-signin" id="submit" type="submit">
+            <span class="spinner-border spinner-border-sm" id="spinner" hidden
+                  aria-hidden="true"></span>
+            <span id="submitLabel">Sign in</span>
+          </button>
+        </form>
+
+        <div class="d-flex justify-content-between align-items-center mt-4">
+          <span class="readonly-chip">
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <rect x="4.5" y="10.5" width="15" height="9.5" rx="2"
+                    stroke="currentColor" stroke-width="2"/>
+              <path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" stroke="currentColor" stroke-width="2"
+                    stroke-linecap="round"/>
+            </svg>
+            Encrypted session
+          </span>
+          <span class="hint">Forgot your password? Contact your administrator.</span>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    // Brand text comes from /brand.js so it is defined in exactly one place.
+    (function applyBrand() {
+      const b = window.APP_BRAND;
+      if (!b) return;
+      document.getElementById('brandName').textContent = b.name;
+      document.getElementById('brandTag').textContent = b.tagline;
+      document.getElementById('brandDesc').textContent = b.description;
+      document.title = `Sign in \u00b7 ${b.name}`;
+    })();
+
+    const form = document.getElementById('form');
+    const errorBox = document.getElementById('error');
+    const errorText = document.getElementById('errorText');
+    const submit = document.getElementById('submit');
+    const spinner = document.getElementById('spinner');
+    const submitLabel = document.getElementById('submitLabel');
+    const passwordInput = document.getElementById('password');
+
+    function showError(message) {
+      errorText.textContent = message;
+      errorBox.hidden = false;
+    }
+    const clearError = () => { errorBox.hidden = true; };
+
+    function setBusy(busy) {
+      submit.disabled = busy;
+      spinner.hidden = !busy;
+      submitLabel.textContent = busy ? 'Signing in...' : 'Sign in';
+    }
+
+    // Show/hide password. Helps when the only feedback is "incorrect".
+    const pwToggle = document.getElementById('pwToggle');
+    pwToggle.addEventListener('click', () => {
+      const shown = passwordInput.type === 'text';
+      passwordInput.type = shown ? 'password' : 'text';
+      pwToggle.textContent = shown ? 'Show' : 'Hide';
+      pwToggle.setAttribute('aria-label', shown ? 'Show password' : 'Hide password');
+      pwToggle.setAttribute('aria-pressed', String(!shown));
+      passwordInput.focus();
+    });
+
+    // Caps Lock catches a common cause of failed sign-ins.
+    const caps = document.getElementById('caps');
+    for (const type of ['keyup', 'keydown']) {
+      passwordInput.addEventListener(type, (e) => {
+        const on = typeof e.getModifierState === 'function' && e.getModifierState('CapsLock');
+        caps.classList.toggle('on', !!on);
+      });
+    }
+    passwordInput.addEventListener('blur', () => caps.classList.remove('on'));
+
+    /** Same-origin paths only, so ?next cannot become an open redirect. */
+    function safeNext() {
+      const raw = new URLSearchParams(location.search).get('next') || '/';
+      if (!raw.startsWith('/') || raw.startsWith('//')) return '/';
+      return raw;
+    }
+
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      clearError();
+
+      const email = document.getElementById('email').value.trim();
+      const password = passwordInput.value;
+      if (!email || !password) {
+        showError('Enter both your email and password.');
+        return;
+      }
+
+      setBusy(true);
+      try {
+        const res = await fetch('/api/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, password }),
+        });
+        const body = await res.json().catch(() => ({}));
+
+        if (!res.ok) {
+          showError(body.error || 'Sign-in failed. Please try again.');
+          passwordInput.select();
+          return;
+        }
+        location.replace(safeNext());
+      } catch {
+        showError('Could not reach the server. Check your connection and retry.');
+      } finally {
+        setBusy(false);
+      }
+    });
+  </script>
+</body>
+</html>

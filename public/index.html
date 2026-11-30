@@ -1,0 +1,443 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Users</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <script src="/brand.js"></script>
+  <script src="/nav.js" defer></script>
+  <link href="/app.css" rel="stylesheet">
+  <style>
+    /* Page-specific only: shared table styling lives in /app.css */
+    .skeleton-row td { padding: .75rem; }
+  </style>
+</head>
+<body data-page="Users">
+  <div id="nav"></div>
+
+  <div class="app-container my-4">
+    <div class="page-head d-flex justify-content-between align-items-end flex-wrap gap-2 mb-3">
+      <div>
+        <h4>Users</h4>
+        <p class="text-muted small mb-0">
+          Accounts in <span class="mono">MST_USER</span>, with role, location and audit trail.
+        </p>
+      </div>
+      <div class="row g-2" id="stats"></div>
+    </div>
+
+    <div class="panel">
+      <div class="toolbar">
+        <div class="row g-2 align-items-center">
+          <div class="col-md-4">
+            <input type="search" class="form-control" id="search"
+                   placeholder="Search by name, email or ID...">
+          </div>
+          <div class="col-md-3">
+            <select class="form-select" id="roleFilter" aria-label="Filter by role">
+              <option value="">All roles</option>
+            </select>
+          </div>
+          <div class="col-md-2">
+            <select class="form-select" id="statusFilter" aria-label="Filter by status">
+              <option value="all">All statuses</option>
+              <option value="active">Active only</option>
+              <option value="inactive">Inactive only</option>
+            </select>
+          </div>
+          <div class="col-md-2">
+            <select class="form-select" id="pageSize" aria-label="Rows per page">
+              <option value="10" selected>10 per page</option>
+              <option value="25">25 per page</option>
+              <option value="50">50 per page</option>
+              <option value="100">100 per page</option>
+            </select>
+          </div>
+          <div class="col-md-1 text-end">
+            <button class="btn btn-sm btn-outline-secondary w-100" id="reset"
+                    title="Clear filters">Reset</button>
+          </div>
+        </div>
+        <div class="d-flex justify-content-end mt-2">
+          <!-- Exports every row matching the filters above, not just the page
+               on screen. The count comes from the last listing response. -->
+          <a class="btn btn-sm btn-outline-primary" id="csv" href="#" download>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none"
+                 aria-hidden="true" style="vertical-align:-2px">
+              <path d="M12 3v12m0 0 4-4m-4 4-4-4M4 19h16" stroke="currentColor"
+                    stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <span id="csvLabel">Download CSV</span>
+          </a>
+        </div>
+      </div>
+
+      <div class="table-responsive">
+        <table class="table data align-middle">
+          <thead>
+            <tr>
+              <th class="sortable" data-sort="id">ID <span class="arrow">&#8597;</span></th>
+              <th class="sortable" data-sort="name">Name <span class="arrow">&#8597;</span></th>
+              <th class="sortable" data-sort="email">Email <span class="arrow">&#8597;</span></th>
+              <th class="sortable" data-sort="role">Role <span class="arrow">&#8597;</span></th>
+              <th class="sortable" data-sort="region">Region <span class="arrow">&#8597;</span></th>
+              <th class="sortable" data-sort="area">Area <span class="arrow">&#8597;</span></th>
+              <th class="sortable" data-sort="status">Status <span class="arrow">&#8597;</span></th>
+              <th class="sortable" data-sort="createdOn">Created on <span class="arrow">&#8597;</span></th>
+              <th class="sortable" data-sort="createdBy">Created by <span class="arrow">&#8597;</span></th>
+              <th class="text-center">Personal</th>
+            </tr>
+          </thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+
+      <div class="foot d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <span class="text-muted small" id="count"></span>
+        <nav aria-label="User pages"><ul class="pagination pagination-sm" id="pager"></ul></nav>
+      </div>
+    </div>
+  </div>
+
+  <!-- Personal details: placeholder content pending client confirmation -->
+  <div class="modal fade" id="detailModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-header">
+          <div>
+            <h5 class="modal-title mb-0" id="detailName">Personal details</h5>
+            <div class="text-muted small" id="detailSub"></div>
+          </div>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          <div class="alert alert-warning py-2 small" role="alert">
+            <strong>Placeholder data.</strong> Address and contact number are not loaded from the
+            database while access to personal data is confirmed with the client. Everything below
+            is sample content.
+          </div>
+          <dl class="kv" id="detailBody"></dl>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Close</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const nf = new Intl.NumberFormat();
+
+    const state = {
+      page: 1, pageSize: 10, sort: 'id', dir: 'asc',
+      q: '', status: 'all', roleId: '',
+    };
+    let lastRows = [];
+
+    const el = (id) => document.getElementById(id);
+
+    /**
+     * The API sends dates as text exactly as stored, so take the date part
+     * directly. Parsing into a Date and formatting it back would re-introduce
+     * a timezone shift and show the previous day.
+     */
+    function dateOnly(value) {
+      if (!value) return null;
+      const match = String(value).match(/^\d{4}-\d{2}-\d{2}/);
+      return match ? match[0] : null;
+    }
+
+    /* ---------------- rendering ---------------- */
+
+    function renderStats(summary) {
+      el('stats').innerHTML = [
+        ['Total', summary.total],
+        ['Active', summary.active],
+        ['Inactive', summary.inactive],
+        ['With email', summary.withEmail],
+      ].map(([label, value]) => `
+        <div class="col-auto">
+          <div class="stat">
+            <div class="label">${esc(label)}</div>
+            <div class="value">${nf.format(value)}</div>
+          </div>
+        </div>`).join('');
+    }
+
+    function renderSortIndicators() {
+      document.querySelectorAll('th.sortable').forEach((th) => {
+        const active = th.dataset.sort === state.sort;
+        th.classList.toggle('active', active);
+        th.querySelector('.arrow').innerHTML =
+          active ? (state.dir === 'asc' ? '&#9650;' : '&#9660;') : '&#8597;';
+        th.setAttribute('aria-sort', active
+          ? (state.dir === 'asc' ? 'ascending' : 'descending') : 'none');
+      });
+    }
+
+    function skeleton() {
+      const widths = ['30%', '70%', '85%', '55%', '60%', '60%', '45%', '55%', '60%', '30%'];
+      el('rows').innerHTML = Array.from({ length: state.pageSize }, () => `
+        <tr class="skeleton-row">
+          ${widths.map((w) => `<td><div class="skeleton" style="width:${w}"></div></td>`).join('')}
+        </tr>`).join('');
+    }
+
+    function renderRows(rows) {
+      if (!rows.length) {
+        el('rows').innerHTML = `
+          <tr><td colspan="10" class="text-center text-muted py-5">
+            No users match these filters.
+          </td></tr>`;
+        return;
+      }
+
+      el('rows').innerHTML = rows.map((u) => `
+        <tr>
+          <td class="id-cell mono">${esc(u.id)}</td>
+          <td class="fw-500">${esc(u.name) || '<span class="muted-cell">&mdash;</span>'}</td>
+          <td>${u.email
+            ? `<span class="mono" style="font-size:.82rem">${esc(u.email)}</span>`
+            : '<span class="muted-cell">not set</span>'}</td>
+          <td>${u.role ? `<span class="role-tag">${esc(u.role)}</span>` : '<span class="muted-cell">&mdash;</span>'}</td>
+          <td>${esc(u.region) || '<span class="muted-cell">&mdash;</span>'}</td>
+          <td>${esc(u.area) || '<span class="muted-cell">&mdash;</span>'}</td>
+          <td>
+            <span class="pill ${u.active ? 'on' : 'off'}">
+              <span class="dot"></span>${u.active ? 'Active' : 'Inactive'}
+            </span>
+          </td>
+          <td class="muted-cell" style="font-size:.82rem">
+            ${dateOnly(u.createdOn) || '&mdash;'}
+          </td>
+          <td>${esc(u.createdBy) || '<span class="muted-cell">&mdash;</span>'}</td>
+          <td class="text-center">
+            <button class="btn-info-cell" data-detail="${esc(u.id)}"
+                    title="View personal details" aria-label="Personal details for ${esc(u.name)}">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"/>
+                <path d="M12 10.5v6M12 7.5h.01" stroke="currentColor" stroke-width="2"
+                      stroke-linecap="round"/>
+              </svg>
+            </button>
+          </td>
+        </tr>`).join('');
+    }
+
+    function renderPager(data) {
+      const pager = el('pager');
+      const { page, totalPages } = data;
+      if (totalPages <= 1) { pager.innerHTML = ''; return; }
+
+      const span = 7;
+      let start = Math.max(1, page - Math.floor(span / 2));
+      const end = Math.min(totalPages, start + span - 1);
+      start = Math.max(1, end - span + 1);
+
+      const item = (label, target, { disabled = false, active = false } = {}) => `
+        <li class="page-item${disabled ? ' disabled' : ''}${active ? ' active' : ''}">
+          <a class="page-link" href="#" data-page="${target}">${label}</a>
+        </li>`;
+
+      let html = item('&laquo;', 1, { disabled: page === 1 })
+               + item('&lsaquo;', page - 1, { disabled: page === 1 });
+      if (start > 1) html += item('1', 1) + (start > 2 ? item('&hellip;', page, { disabled: true }) : '');
+      for (let p = start; p <= end; p++) html += item(String(p), p, { active: p === page });
+      if (end < totalPages) {
+        html += (end < totalPages - 1 ? item('&hellip;', page, { disabled: true }) : '')
+              + item(String(totalPages), totalPages);
+      }
+      html += item('&rsaquo;', page + 1, { disabled: page === totalPages })
+            + item('&raquo;', totalPages, { disabled: page === totalPages });
+      pager.innerHTML = html;
+    }
+
+    /* ---------------- data ---------------- */
+
+    /**
+     * Points the download at the same filters the table is showing, minus
+     * pagination — the file is the whole filtered set, not the current page.
+     * The count goes in the label so it is obvious how much is coming.
+     */
+    function updateCsvLink(total) {
+      const params = new URLSearchParams({ sort: state.sort, dir: state.dir });
+      if (state.status !== 'all') params.set('status', state.status);
+      if (state.q) params.set('q', state.q);
+      if (state.roleId) params.set('roleId', state.roleId);
+
+      const link = el('csv');
+      link.href = `/api/users.csv?${params}`;
+      el('csvLabel').textContent = total
+        ? `Download CSV (${nf.format(total)})`
+        : 'Download CSV';
+      link.classList.toggle('disabled', !total);
+      link.setAttribute('aria-disabled', total ? 'false' : 'true');
+      link.title = total
+        ? `Download all ${nf.format(total)} matching users, not just this page`
+        : 'Nothing to download';
+    }
+
+    async function load() {
+      skeleton();
+      const params = new URLSearchParams({
+        page: state.page, pageSize: state.pageSize,
+        sort: state.sort, dir: state.dir, status: state.status,
+      });
+      if (state.q) params.set('q', state.q);
+      if (state.roleId) params.set('roleId', state.roleId);
+
+      try {
+        const res = await fetch(`/api/users?${params}`);
+        if (res.status === 401) { location.replace('/login.html?next=%2F'); return; }
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || res.statusText);
+
+        state.page = data.page;
+        lastRows = data.rows;
+
+        renderRows(data.rows);
+        renderPager(data);
+        renderSortIndicators();
+        updateCsvLink(data.total);
+
+        const from = data.total === 0 ? 0 : (data.page - 1) * data.pageSize + 1;
+        const to = Math.min(data.page * data.pageSize, data.total);
+        el('count').innerHTML = data.total
+          ? `Showing <strong>${nf.format(from)}&ndash;${nf.format(to)}</strong>
+             of ${nf.format(data.total)} users`
+            + (data.totalPages > 1 ? ` &middot; page ${data.page} of ${data.totalPages}` : '')
+          : 'No matching users';
+      } catch (e) {
+        el('rows').innerHTML = `
+          <tr><td colspan="10" class="text-center text-danger py-4">
+            Could not load users: ${esc(e.message)}
+          </td></tr>`;
+        el('pager').innerHTML = '';
+        el('count').textContent = '';
+      }
+    }
+
+    async function loadFacets() {
+      try {
+        const res = await fetch('/api/users/facets');
+        if (!res.ok) return;
+        const { roles, summary } = await res.json();
+        renderStats(summary);
+        el('roleFilter').innerHTML = '<option value="">All roles</option>'
+          + roles.map((r) =>
+              `<option value="${esc(r.id)}">${esc(r.name)} (${nf.format(r.users)})</option>`).join('');
+      } catch { /* the table still works without facets */ }
+    }
+
+    /* ---------------- personal details ---------------- */
+
+    /**
+     * Sample content, derived from the user id so a given row always shows the
+     * same values. Nothing here comes from the database: ADDRESS and
+     * CONTACT_NUMBER are not sent to the browser.
+     */
+    function placeholderDetails(user) {
+      const seed = Number(user.id) || 0;
+      const pick = (list) => list[seed % list.length];
+      const cities = [
+        ['Bengaluru', 'Karnataka', '560001'], ['Chennai', 'Tamil Nadu', '600001'],
+        ['Hyderabad', 'Telangana', '500001'], ['Pune', 'Maharashtra', '411001'],
+        ['Ahmedabad', 'Gujarat', '380001'], ['Rohtak', 'Haryana', '124001'],
+      ];
+      const [city, stateName, pin] = pick(cities);
+      const house = 10 + (seed % 90);
+      const phone = `+91 9${String(100000000 + (seed * 7919) % 899999999).slice(0, 9)}`;
+
+      return [
+        ['Contact number', phone],
+        ['Alternate number', '—'],
+        ['Address line 1', `${house}, ${pick(['MG Road', 'Station Road', '4th Cross', 'Park Street'])}`],
+        ['Address line 2', pick(['Near City Library', 'Opposite Bus Depot', 'Behind Science Centre'])],
+        ['City', city],
+        ['State', stateName],
+        ['PIN code', pin],
+      ];
+    }
+
+    let modal = null;
+    function openDetails(id) {
+      const user = lastRows.find((u) => String(u.id) === String(id));
+      if (!user) return;
+
+      el('detailName').textContent = user.name || `User ${user.id}`;
+      el('detailSub').innerHTML =
+        `ID ${esc(user.id)}${user.role ? ` &middot; ${esc(user.role)}` : ''}`
+        + `${user.email ? ` &middot; ${esc(user.email)}` : ''}`;
+
+      el('detailBody').innerHTML = placeholderDetails(user)
+        .map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('');
+
+      modal = modal || new bootstrap.Modal(el('detailModal'));
+      modal.show();
+    }
+
+    /* ---------------- events ---------------- */
+
+    let debounce;
+    el('search').addEventListener('input', (e) => {
+      clearTimeout(debounce);
+      const value = e.target.value;
+      debounce = setTimeout(() => { state.q = value.trim(); state.page = 1; load(); }, 250);
+    });
+
+    el('roleFilter').addEventListener('change', (e) => {
+      state.roleId = e.target.value; state.page = 1; load();
+    });
+    el('statusFilter').addEventListener('change', (e) => {
+      state.status = e.target.value; state.page = 1; load();
+    });
+    el('pageSize').addEventListener('change', (e) => {
+      state.pageSize = Number(e.target.value); state.page = 1; load();
+    });
+
+    el('reset').addEventListener('click', () => {
+      Object.assign(state, { page: 1, sort: 'id', dir: 'asc', q: '', status: 'all', roleId: '' });
+      el('search').value = '';
+      el('roleFilter').value = '';
+      el('statusFilter').value = 'all';
+      load();
+    });
+
+    document.querySelectorAll('th.sortable').forEach((th) => {
+      th.addEventListener('click', () => {
+        const column = th.dataset.sort;
+        // Same column toggles direction; a new column starts ascending.
+        if (state.sort === column) {
+          state.dir = state.dir === 'asc' ? 'desc' : 'asc';
+        } else {
+          state.sort = column;
+          state.dir = 'asc';
+        }
+        state.page = 1;
+        load();
+      });
+    });
+
+    el('pager').addEventListener('click', (e) => {
+      const link = e.target.closest('a[data-page]');
+      if (!link) return;
+      e.preventDefault();
+      if (link.parentElement.classList.contains('disabled')) return;
+      state.page = Number(link.dataset.page);
+      load();
+    });
+
+    el('rows').addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-detail]');
+      if (btn) openDetails(btn.dataset.detail);
+    });
+
+    loadFacets();
+    load();
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

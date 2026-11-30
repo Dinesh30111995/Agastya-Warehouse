@@ -1,0 +1,197 @@
+/*
+ * Shared application styling.
+ *
+ * Table, panel and control styles live here so every listing page looks the
+ * same and a change lands everywhere at once.
+ */
+
+:root {
+  --line: #e4e7ec;
+  --muted: #667085;
+  --ink: #101828;
+  --accent: #2563eb;
+}
+
+body { background: #f7f8fa; color: var(--ink); }
+
+/* Page width, kept equal to .app-nav-inner so content lines up with the navbar. */
+.app-container { max-width: 1500px; margin: 0 auto; padding: 0 1.5rem; }
+@media (max-width: 720px) { .app-container { padding: 0 .9rem; } }
+
+/* ---------- page header ---------- */
+
+.page-head h4 { font-weight: 650; letter-spacing: -.015em; margin: 0; }
+
+/* ---------- summary cards ---------- */
+
+.stat {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: .6rem;
+  padding: .7rem .9rem;
+  height: 100%;
+}
+.stat .label {
+  font-size: .72rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted);
+}
+.stat .value { font-size: 1.35rem; font-weight: 650; line-height: 1.2; }
+
+/* ---------- bordered panel that wraps a listing ---------- */
+
+.panel {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: .6rem;
+  overflow: hidden;
+}
+
+.toolbar { padding: .85rem; border-bottom: 1px solid var(--line); background: #fff; }
+
+.form-control, .form-select { border-color: var(--line); font-size: .9rem; }
+.form-control:focus, .form-select:focus {
+  border-color: #93b4fc;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, .1);
+}
+
+/* ---------- data table ---------- */
+
+table.data { margin: 0; font-size: .875rem; }
+
+table.data thead th {
+  background: #fbfcfd;
+  border-bottom: 1px solid var(--line);
+  font-size: .72rem;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  color: var(--muted);
+  font-weight: 600;
+  white-space: nowrap;
+  padding: .6rem .75rem;
+}
+
+table.data tbody td {
+  padding: .6rem .75rem;
+  vertical-align: middle;
+  border-color: #f0f2f5;
+}
+table.data tbody tr:last-child td { border-bottom: 0; }
+table.data tbody tr:hover { background: #fafbfe; }
+
+th.sortable { cursor: pointer; user-select: none; }
+th.sortable:hover { color: var(--ink); }
+th.sortable .arrow { opacity: .25; margin-left: .2rem; }
+th.sortable.active { color: var(--ink); }
+th.sortable.active .arrow { opacity: 1; color: var(--accent); }
+
+.num { text-align: right; font-variant-numeric: tabular-nums; }
+
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.id-cell { color: var(--muted); font-size: .8rem; }
+.muted-cell { color: #98a2b3; }
+
+/* ---------- status pills and tags ---------- */
+
+.pill {
+  display: inline-flex; align-items: center; gap: .3rem;
+  font-size: .72rem; font-weight: 550; padding: .15rem .5rem;
+  border-radius: 999px; white-space: nowrap;
+}
+.pill .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.pill.on   { background: #ecfdf3; color: #067647; border: 1px solid #abefc6; }
+.pill.off  { background: #f9fafb; color: #475467; border: 1px solid #e4e7ec; }
+.pill.warn { background: #fffaeb; color: #b54708; border: 1px solid #fedf89; }
+.pill.info { background: #eff8ff; color: #175cd3; border: 1px solid #b2ddff; }
+
+.role-tag {
+  font-size: .72rem; background: #eef4ff; color: #3538cd;
+  border: 1px solid #c7d7fe; border-radius: .3rem;
+  padding: .1rem .4rem; white-space: nowrap;
+}
+
+/* ---------- small icon button inside a cell ---------- */
+
+.btn-info-cell {
+  border: 1px solid var(--line); background: #fff; color: var(--muted);
+  border-radius: .35rem; width: 26px; height: 26px; line-height: 1;
+  display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+}
+.btn-info-cell:hover { border-color: #93b4fc; color: var(--accent); background: #f5f8ff; }
+
+/* ---------- panel footer with pagination ---------- */
+
+.foot { padding: .7rem .85rem; border-top: 1px solid var(--line); background: #fff; }
+.foot .pagination { margin: 0; }
+.foot .page-link { font-size: .85rem; }
+
+/* ---------- loading placeholder ---------- */
+
+.skeleton {
+  height: 10px; border-radius: 4px;
+  background: linear-gradient(90deg, #eef0f3 25%, #f6f7f9 37%, #eef0f3 63%);
+  background-size: 400% 100%;
+  animation: shimmer 1.3s ease infinite;
+}
+@keyframes shimmer {
+  from { background-position: 100% 50%; }
+  to   { background-position: 0 50%; }
+}
+
+/* ---------- definition list used in detail popups ---------- */
+
+.kv { display: grid; grid-template-columns: 9rem 1fr; gap: .45rem 1rem; font-size: .9rem; }
+.kv dt { color: var(--muted); font-weight: 500; }
+.kv dd { margin: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton { animation: none; }
+}
+
+/* ---------- area chart (public/chart.js) ---------- */
+
+.chart-box { position: relative; }
+.chart-surface { position: relative; }
+.chart-svg { display: block; width: 100%; outline: none; }
+.chart-svg:focus-visible { box-shadow: 0 0 0 3px rgba(37, 99, 235, .18); border-radius: .4rem; }
+
+.chart-line   { fill: none; stroke: #2563eb; stroke-width: 2; stroke-linejoin: round; }
+.chart-grid   { stroke: #eef0f4; stroke-width: 1; }
+.chart-axis   { stroke: #dfe3e9; stroke-width: 1; }
+.chart-guide  { stroke: #98a2b3; stroke-width: 1; stroke-dasharray: 3 3; }
+.chart-dot    { fill: #fff; stroke: #2563eb; stroke-width: 2.5; }
+
+.chart-tick   { fill: #98a2b3; font-size: 10.5px; }
+.chart-xtick  { fill: #98a2b3; font-size: 10.5px; }
+.chart-peak   { fill: #475467; font-size: 11px; font-weight: 600; }
+.chart-empty  { fill: #98a2b3; font-size: 12.5px; }
+
+.chart-tip {
+  position: absolute; transform: translateX(-50%); pointer-events: none;
+  background: #0f1729; color: #fff; border-radius: .4rem;
+  padding: .35rem .55rem; font-size: .75rem; line-height: 1.35;
+  white-space: nowrap; box-shadow: 0 6px 16px rgba(16, 24, 40, .2); z-index: 5;
+}
+.chart-tip strong { display: block; font-size: .95rem; font-weight: 650; }
+.chart-tip span { display: block; color: #a9bddd; }
+.chart-tip .chart-tip-date { color: #7f95bb; font-size: .7rem; }
+
+/* Range selector strip beneath the chart. */
+.range-row {
+  display: grid; grid-auto-flow: column; grid-auto-columns: 1fr;
+  border-top: 1px solid var(--line);
+}
+.range-btn {
+  background: #fff; border: 0; border-right: 1px solid var(--line);
+  padding: .5rem .25rem; cursor: pointer; text-align: center; line-height: 1.25;
+}
+.range-btn:last-child { border-right: 0; }
+.range-btn:hover { background: #fafbfe; }
+.range-btn .rb-label { display: block; font-size: .78rem; color: #475467; font-weight: 500; }
+.range-btn .rb-value { display: block; font-size: .72rem; color: #98a2b3; }
+.range-btn.active { background: #f5f8ff; box-shadow: inset 0 -2px 0 #2563eb; }
+.range-btn.active .rb-label { color: #1d4ed8; font-weight: 600; }
+.range-btn.active .rb-value { color: #3b82f6; }
+
+@media (max-width: 720px) {
+  .range-row { grid-auto-flow: row; grid-auto-columns: auto; grid-template-columns: repeat(3, 1fr); }
+  .range-btn { border-bottom: 1px solid var(--line); }
+}

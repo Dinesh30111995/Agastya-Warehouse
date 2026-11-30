@@ -1,0 +1,1033 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Audit Coverage</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="/app.css" rel="stylesheet">
+  <style>
+    /* Page-specific only: shared table styling lives in /app.css */
+    .actions-cell { min-width: 20rem; }
+    .skeleton-row td { padding: .75rem; }
+    .cov { display: block; line-height: 1.35; }
+    .cov + .cov { margin-top: .25rem; }
+    .sys-tag { font-size: .62rem; text-transform: uppercase; letter-spacing: .04em; }
+    /* Field-level diff rows in the entries panel */
+    .diff { font-size: .8rem; }
+    .diff td { padding: .3rem .5rem; vertical-align: top; }
+    .diff .fname { color: #475569; white-space: nowrap; }
+    .was { color: #991b1b; text-decoration: line-through; opacity: .75; }
+    .now { color: #065f46; font-weight: 500; }
+    .arrow-sep { color: #94a3b8; padding: 0 .3rem; }
+    /* Stored caption: deliberately subordinate to the value above it. */
+    .caption { font-size: .7rem; color: #64748b; font-style: italic; }
+    .was .caption, .now .caption { opacity: .85; }
+    /* Unchanged columns: present and readable, just not competing with the diff. */
+    .diff tr.unchanged td { opacity: .55; }
+    .diff tr.unchanged .was, .diff tr.unchanged .now {
+      color: #475569; text-decoration: none; font-weight: 400;
+    }
+
+    /* ---- Changes modal -------------------------------------------------
+       Hand-rolled rather than Bootstrap's JS bundle: this page already
+       loads Bootstrap CSS from a CDN with no integrity hash, and a modal
+       is not worth a second un-pinned script. ~40 lines, works offline. */
+    .ovl {
+      position: fixed; inset: 0; z-index: 1080;
+      background: rgba(15, 23, 41, .55);
+      display: flex; align-items: flex-start; justify-content: center;
+      padding: 3rem 1rem; overflow-y: auto;
+    }
+    .ovl[hidden] { display: none; }
+    .ovl-box {
+      background: #fff; border-radius: .6rem; width: 100%; max-width: 54rem;
+      box-shadow: 0 1.5rem 3rem rgba(15, 23, 41, .3);
+      display: flex; flex-direction: column; max-height: calc(100vh - 6rem);
+    }
+    .ovl-head {
+      padding: .85rem 1.1rem; border-bottom: 1px solid #e2e8f0;
+      display: flex; align-items: flex-start; gap: .75rem;
+    }
+    .ovl-body { padding: .35rem 1.1rem 1.1rem; overflow-y: auto; }
+    .ovl-foot {
+      padding: .6rem 1.1rem; border-top: 1px solid #e2e8f0;
+      display: flex; justify-content: space-between; align-items: center;
+      gap: .5rem; flex-wrap: wrap;
+    }
+    .ovl-x {
+      margin-left: auto; border: 0; background: transparent; cursor: pointer;
+      font-size: 1.5rem; line-height: 1; color: #64748b; padding: 0 .25rem;
+    }
+    .ovl-x:hover { color: #0f1729; }
+    .meta-grid {
+      display: grid; grid-template-columns: auto 1fr; gap: .15rem .75rem;
+      font-size: .8rem; margin: .5rem 0 0;
+    }
+    .meta-grid dt { color: #64748b; font-weight: 500; }
+    .meta-grid dd { margin: 0; }
+    /* In the modal the diff has room, so let it breathe. */
+    .ovl-body .diff td { padding: .45rem .5rem; }
+    .ovl-body .diff { font-size: .85rem; }
+    .sec-head {
+      font-size: .7rem; text-transform: uppercase; letter-spacing: .05em;
+      color: #64748b; margin: 1rem 0 .25rem;
+    }
+    .entry { border: 1px solid #e2e8f0; border-radius: .5rem; padding: .6rem .75rem; margin-bottom: .6rem; }
+    .entry-head { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+    .raw { font-size: .68rem; color: #94a3b8; }
+  </style>
+  <script src="/brand.js"></script>
+  <script src="/nav.js" defer></script>
+</head>
+<body data-page="Audit Coverage">
+  <div id="nav"></div>
+
+  <div class="app-container my-4">
+    <h4 class="mb-1">Audit Coverage</h4>
+    <p class="text-muted mb-3">
+      Every table in <span class="mono" id="dbName">the database</span> and the change history
+      recorded for it. This schema uses <strong>two different audit systems</strong>; both are
+      detected by the columns a table carries, never by its name, and both are listed together
+      below.
+    </p>
+
+    <div id="summary" class="row g-2 mb-2"></div>
+    <p class="small text-muted" id="reconcile"></p>
+
+    <div class="row g-2 mb-3">
+      <div class="col-lg-6">
+        <div class="alert alert-warning py-2 small h-100 mb-0" role="alert">
+          <span class="badge text-bg-dark sys-tag">Snapshot</span>
+          <strong class="ms-1">Legacy <span class="mono">*_AUDIT</span> tables</strong>
+          <div class="mt-1">
+            One table per audited table, storing a full row copy per change. They hold no action
+            column and the database declares no triggers, so the action is <em>derived</em> by
+            comparing consecutive snapshots of the same record:
+            <span class="badge text-bg-success">CREATE</span> first snapshot,
+            <span class="badge text-bg-danger">DELETE</span> <span class="mono">IS_DELETED</span> 0&rarr;1,
+            <span class="badge text-bg-info">RESTORE</span> <span class="mono">IS_DELETED</span> 1&rarr;0,
+            <span class="badge text-bg-secondary">UPDATE</span> anything else.
+            Deriving them scans the whole table, so they load on demand.
+          </div>
+        </div>
+      </div>
+      <div class="col-lg-6">
+        <div class="alert alert-primary py-2 small h-100 mb-0" role="alert">
+          <span class="badge text-bg-primary sys-tag">Structured</span>
+          <strong class="ms-1">New audit format</strong>
+          <div class="mt-1">
+            A <em>column format</em>, not one table: any table carrying
+            <span class="mono">AUDITABLE_TYPE</span>, <span class="mono">AUDITABLE_ID</span>,
+            <span class="mono">ACTION</span> and <span class="mono">CHANGES</span> is read as one
+            of these, so per-table audit tables in this format are picked up automatically as
+            they are added. The action is recorded explicitly and
+            <span class="mono">CHANGES</span> holds a <strong>field-level diff</strong> with human
+            labels and resolved foreign-key captions. It also records <strong>who</strong> and
+            <strong>from which IP</strong>.
+            <div class="mt-1">Found so far: <span id="logTableName">none</span>.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="unresolved"></div>
+
+    <div class="panel">
+      <div class="toolbar">
+        <div class="row g-2 align-items-center">
+      <div class="col-sm-4">
+        <input id="search" type="search" class="form-control" placeholder="Filter by table name...">
+      </div>
+      <div class="col-sm-5">
+        <select id="filter" class="form-select">
+          <option value="all" selected>All tables</option>
+          <option value="anyHistory">Tables with any history (either system)</option>
+          <option value="log">Covered by the activity log</option>
+          <option value="audited">Covered by a snapshot audit table</option>
+          <option value="both">Covered by both systems</option>
+          <option value="auditTables">Snapshot audit tables</option>
+          <option value="logTables">Activity log tables</option>
+          <option value="empty">Snapshot audit tables that are empty</option>
+          <option value="none">Tables with no history at all</option>
+          <option value="unlinked">Audit tables not linked to a table</option>
+        </select>
+      </div>
+      <div class="col-sm-3">
+        <select id="pageSize" class="form-select" aria-label="Rows per page">
+          <option value="10" selected>10 / page</option>
+          <option value="25">25 / page</option>
+          <option value="50">50 / page</option>
+          <option value="100">100 / page</option>
+          <option value="0">Show all</option>
+        </select>
+      </div>
+        </div>
+      </div>
+
+      <div id="status" class="text-muted p-4">Loading schema...</div>
+
+      <div class="table-responsive">
+      <table class="table data align-middle d-none" id="tbl">
+      <thead>
+        <tr>
+          <th>Table</th>
+          <th class="num">Rows (approx)</th>
+          <th>History recorded in</th>
+          <th class="num">History records</th>
+          <th>Last change</th>
+          <th class="actions-cell">Actions</th>
+        </tr>
+      </thead>
+      <tbody id="rows"></tbody>
+      </table>
+      </div>
+
+      <div class="foot d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <span class="text-muted small" id="count"></span>
+        <nav aria-label="Table pages"><ul class="pagination pagination-sm" id="pager"></ul></nav>
+      </div>
+    </div>
+
+    <!-- The actual audit records, from either format, in one common shape. -->
+    <div class="panel mt-4" id="recordsPanel">
+      <div class="toolbar">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+          <div>
+            <strong>Audit records</strong>
+            <span class="text-muted small ms-2">
+              Both formats, normalised to the same columns.
+            </span>
+          </div>
+          <span class="text-muted small" id="recScope"></span>
+        </div>
+        <div class="row g-2 align-items-center">
+          <div class="col-sm-5">
+            <select id="recSource" class="form-select form-select-sm">
+              <option value="structured">All new-format tables</option>
+            </select>
+          </div>
+          <div class="col-sm-2">
+            <select id="recAction" class="form-select form-select-sm">
+              <option value="">All actions</option>
+              <option value="CREATE">CREATE</option>
+              <option value="UPDATE">UPDATE</option>
+              <option value="DELETE">DELETE</option>
+              <option value="RESTORE">RESTORE</option>
+            </select>
+          </div>
+          <div class="col-sm-3">
+            <input id="recSearch" type="search" class="form-control form-control-sm"
+                   placeholder="Search record or user...">
+          </div>
+          <div class="col-sm-2">
+            <select id="recPageSize" class="form-select form-select-sm">
+              <option value="10">10 / page</option>
+              <option value="25" selected>25 / page</option>
+              <option value="50">50 / page</option>
+              <option value="100">100 / page</option>
+            </select>
+          </div>
+        </div>
+        <div id="recNotice" class="small text-muted mt-2"></div>
+      </div>
+
+      <div class="table-responsive">
+        <table class="table data align-middle mb-0" id="recTbl">
+          <thead>
+            <tr>
+              <th style="width:11rem">When</th>
+              <th>Format</th>
+              <th>Record</th>
+              <th>Action</th>
+              <th>Changed by</th>
+              <th>What changed</th>
+            </tr>
+          </thead>
+          <tbody id="recRows">
+            <tr><td colspan="6" class="text-muted p-4">Loading audit records...</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="foot d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <span class="text-muted small" id="recCount"></span>
+        <nav aria-label="Record pages"><ul class="pagination pagination-sm mb-0" id="recPager"></ul></nav>
+      </div>
+    </div>
+  </div>
+
+  <!-- Full field-level diff for one audit record. -->
+  <div class="ovl" id="chgOvl" hidden role="dialog" aria-modal="true"
+       aria-labelledby="chgTitle">
+    <div class="ovl-box" role="document">
+      <div class="ovl-head">
+        <div>
+          <h5 class="mb-0" id="chgTitle">What changed</h5>
+          <div id="chgMeta"></div>
+        </div>
+        <button type="button" class="ovl-x" id="chgClose"
+                aria-label="Close">&times;</button>
+      </div>
+      <div class="ovl-body" id="chgBody"></div>
+      <div class="ovl-foot">
+        <span class="text-muted small" id="chgFoot"></span>
+        <button type="button" class="btn btn-sm btn-outline-secondary"
+                id="chgCloseBtn">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const nf = new Intl.NumberFormat();
+    const num = (n) => n === null || n === undefined ? '&mdash;' : nf.format(n);
+    // Dates arrive as text exactly as stored; no Date round trip, which would
+    // shift the value by the local UTC offset and show the previous day.
+    const when = (s) => s
+      ? esc(String(s).replace('T', ' ').replace(/\.\d+Z?$/, '').slice(0, 19))
+      : '&mdash;';
+
+    const BADGE = {
+      CREATE: 'success', UPDATE: 'secondary', DELETE: 'danger', RESTORE: 'info',
+    };
+    const badgeFor = (a) => BADGE[a] || 'secondary';
+
+    let data = null;
+    let page = 1;
+    // Derived snapshot actions already fetched, so they survive paging and
+    // re-filtering. The log's actions arrive with the overview and need no cache.
+    const loadedActions = new Map();
+
+    /* ---------------------------------------------------------------- */
+    /* Summary                                                          */
+    /* ---------------------------------------------------------------- */
+
+    function summary(d) {
+      const t = d.totals;
+      const cards = [
+        ['Tables in database', t.allTables],
+        ['Tables with history', t.coveredTables],
+        ['Snapshot audit tables', t.auditTables],
+        ['Snapshot records', t.auditRecords],
+        ['Activity log entries', t.logEntries],
+        ['All history records', t.historyRecords],
+      ];
+      document.getElementById('summary').innerHTML = cards.map(([label, v]) => `
+        <div class="col">
+          <div class="stat">
+            <div class="label">${esc(label)}</div>
+            <div class="value">${num(v)}</div>
+          </div>
+        </div>`).join('');
+
+      const s = d.systems.snapshot;
+      const l = d.systems.log;
+
+      let text = `<strong>Two systems.</strong> `
+        + `<span class="badge text-bg-dark sys-tag">Snapshot</span> `
+        + `${num(s.tables)} tables carrying <span class="mono">AUDIT_ID</span> and `
+        + `<span class="mono">AUDIT_ON</span>, holding ${num(s.records)} row snapshots `
+        + `and covering ${num(s.coveredTables)} tables `
+        + `(${num(t.auditTablesWithHistory)} with history, ${num(t.auditTablesEmpty)} empty).`;
+
+      if (l.tables) {
+        text += ` <span class="badge text-bg-primary sys-tag">Activity log</span> `
+          + `${l.tableNames.map(x => `<span class="mono">${esc(x)}</span>`).join(', ')} `
+          + `holding ${num(l.records)} entries across ${num(l.types)} `
+          + `entity type${l.types === 1 ? '' : 's'}, covering ${num(l.coveredTables)} `
+          + `table${l.coveredTables === 1 ? '' : 's'}.`;
+      } else {
+        text += ` No activity log table found in this schema.`;
+      }
+
+      text += ` Combined, <strong>${num(t.historyRecords)}</strong> history records across `
+        + `<strong>${num(t.coveredTables)}</strong> tables`;
+      if (t.coveredByBoth) text += `, ${num(t.coveredByBoth)} of them covered by both systems`;
+      text += `.`;
+
+      if (t.unlinkedAuditTables) {
+        text += ` ${num(t.unlinkedAuditTables)} audit table could not be linked to the table it`
+          + ` audits and is listed on its own row.`;
+      }
+      document.getElementById('reconcile').innerHTML = text;
+
+      document.getElementById('logTableName').innerHTML = l.tables
+        ? l.tableNames.map(x => `<span class="mono">${esc(x)}</span>`).join(', ')
+        : 'none detected';
+
+      // Log types that matched no table: shown rather than dropped.
+      const un = d.unresolvedLogTypes || [];
+      document.getElementById('unresolved').innerHTML = un.length ? `
+        <div class="alert alert-danger py-2 small" role="alert">
+          <strong>${num(un.length)} activity-log type${un.length === 1 ? '' : 's'} could not be
+          matched to a table</strong>, so ${un.length === 1 ? 'it is' : 'they are'} not on any row
+          below. ${un.map(u => `<span class="mono">${esc(u.auditableType)}</span>
+            (${num(u.entries)} entries)`).join(', ')}.
+          <span class="mono">AUDITABLE_TYPE</span> is a display label, so this needs an explicit
+          type &rarr; table mapping.
+        </div>` : '';
+    }
+
+    /* ---------------------------------------------------------------- */
+    /* Coverage and action cells                                        */
+    /* ---------------------------------------------------------------- */
+
+    /** "History recorded in": one line per system covering this table. */
+    function historyCell(r) {
+      const parts = [];
+
+      if (r.isAuditTable) {
+        const of = r.auditsTable
+          ? `audit of <span class="mono">${esc(r.auditsTable)}</span>
+             <span class="text-muted" style="font-size:.7rem">(${esc(r.linkEvidence)})</span>`
+          : '<span class="text-danger">not linked to any table</span>';
+        parts.push(`<span class="cov"><span class="badge text-bg-dark sys-tag">Snapshot</span>
+          <span class="ms-1">audit table</span> &middot; ${of}</span>`);
+      }
+
+      if (r.isActivityLog) {
+        parts.push(`<span class="cov"><span class="badge text-bg-primary sys-tag">Activity log</span>
+          <span class="ms-1">the log table itself</span></span>`);
+      }
+
+      for (const c of r.coverage) {
+        if (c.style === 'snapshot' && r.isAuditTable) continue; // already shown above
+        if (c.style === 'snapshot') {
+          let html = `<span class="cov"><span class="badge text-bg-dark sys-tag">Snapshot</span>
+            <span class="mono ms-1">${esc(c.source)}</span>`;
+          if (r.otherAuditTables.length) {
+            html += ` <span class="badge text-bg-light border text-muted"
+                        title="${esc(r.otherAuditTables.join(', '))}">+${r.otherAuditTables.length} more</span>`;
+          }
+          parts.push(html + '</span>');
+        } else {
+          parts.push(`<span class="cov">
+            <span class="badge text-bg-primary sys-tag">Activity log</span>
+            <span class="mono ms-1">${esc(c.source)}</span>
+            <span class="text-muted">as</span> &ldquo;${esc(c.auditableType)}&rdquo;
+            <span class="text-muted" style="font-size:.7rem">(${esc(c.evidence || 'unmatched')})</span>
+            <span class="text-muted" style="font-size:.7rem">&middot;
+              ${num(c.distinctRecords)} record${c.distinctRecords === 1 ? '' : 's'},
+              ${num(c.actors)} user${c.actors === 1 ? '' : 's'}</span>
+          </span>`);
+        }
+      }
+
+      return parts.length ? parts.join('') : '<span class="text-muted">&mdash;</span>';
+    }
+
+    function actionBadges(body, { derived = true } = {}) {
+      if (!body.actions || !body.actions.length) {
+        return '<span class="badge text-bg-light border text-muted">No audits</span>';
+      }
+      const badges = body.actions.map(a =>
+        `<span class="badge text-bg-${badgeFor(a.action)} me-1"
+           title="last ${when(a.lastOn)}">${esc(a.action)} ${num(a.count)}</span>`
+      ).join('');
+      const note = derived
+        ? `<div class="text-muted" style="font-size:.7rem">derived in ${num(body.tookMs)} ms</div>`
+        : '';
+      return badges + note;
+    }
+
+    function actionsCell(r) {
+      const bits = [];
+
+      // New format: actions are a column, so they are already here.
+      for (const c of r.coverage.filter(x => x.style === 'log')) {
+        bits.push(`<div class="mb-1">
+          ${actionBadges(c, { derived: false })}
+          <div class="text-muted" style="font-size:.7rem">recorded, not derived</div>
+          <button class="btn btn-sm btn-outline-primary mt-1"
+                  data-open-source="${esc(c.source)}">View ${num(c.records)} records</button>
+        </div>`);
+      }
+
+      // Snapshot: deriving actions needs a scan, so it stays behind a button.
+      const snap = r.coverage.find(x => x.style === 'snapshot');
+      if (snap) {
+        if (r.error) {
+          bits.push(`<span class="text-danger small">${esc(r.error)}</span>`);
+        } else if (snap.records === 0) {
+          bits.push('<span class="badge text-bg-light border text-muted">No audits recorded yet</span>');
+        } else if (!snap.actionsReadable) {
+          bits.push('<span class="text-muted small">Cannot derive: no ID column to group snapshots</span>');
+        } else {
+          bits.push(`<div class="mb-1">
+            ${loadedActions.has(snap.source)
+              ? actionBadges(loadedActions.get(snap.source))
+              : `<button class="btn btn-sm btn-outline-secondary" data-audit="${esc(snap.source)}">
+                   Derive actions</button>`}
+            <button class="btn btn-sm btn-outline-primary mt-1"
+                    data-open-source="${esc(snap.source)}">View ${num(snap.records)} records</button>
+          </div>`);
+        }
+      }
+
+      if (!bits.length) {
+        return r.isActivityLog
+          ? '<span class="text-muted small">Stores other tables\u2019 history</span>'
+          : '<span class="badge text-bg-light border text-muted">No audits</span>';
+      }
+      return bits.join('');
+    }
+
+    /* ---------------------------------------------------------------- */
+    /* Filtering, paging, rendering                                     */
+    /* ---------------------------------------------------------------- */
+
+    function visibleRows() {
+      const q = document.getElementById('search').value.trim().toUpperCase();
+      const mode = document.getElementById('filter').value;
+
+      return data.rows.filter(r => {
+        if (q && !r.table.toUpperCase().includes(q)) return false;
+        const snapCovered = !r.isAuditTable && r.auditCount > 0;
+        const logCovered = !r.isActivityLog && r.logEntries > 0;
+
+        if (mode === 'anyHistory') return snapCovered || logCovered;
+        if (mode === 'log') return logCovered;
+        if (mode === 'audited') return snapCovered;
+        if (mode === 'both') return snapCovered && logCovered;
+        if (mode === 'auditTables') return r.isAuditTable;
+        if (mode === 'logTables') return r.isActivityLog;
+        if (mode === 'empty') return r.isAuditTable && r.auditCount === 0;
+        if (mode === 'none') return !r.auditTable && !r.logEntries && !r.isActivityLog;
+        if (mode === 'unlinked') return r.isAuditTable && !r.auditsTable;
+        return true;
+      });
+    }
+
+    function pagerHtml(current, totalPages, attr) {
+      if (totalPages <= 1) return '';
+      const span = 7;
+      let start = Math.max(1, current - Math.floor(span / 2));
+      let end = Math.min(totalPages, start + span - 1);
+      start = Math.max(1, end - span + 1);
+
+      const item = (label, target, { disabled = false, active = false } = {}) => `
+        <li class="page-item${disabled ? ' disabled' : ''}${active ? ' active' : ''}">
+          <a class="page-link" href="#" ${attr}="${target}">${label}</a>
+        </li>`;
+
+      let html = item('&laquo;', 1, { disabled: current === 1 })
+               + item('&lsaquo;', current - 1, { disabled: current === 1 });
+      if (start > 1) html += item('1', 1) + (start > 2 ? item('&hellip;', current, { disabled: true }) : '');
+      for (let p = start; p <= end; p++) html += item(String(p), p, { active: p === current });
+      if (end < totalPages) {
+        html += (end < totalPages - 1 ? item('&hellip;', current, { disabled: true }) : '')
+              + item(String(totalPages), totalPages);
+      }
+      return html
+        + item('&rsaquo;', current + 1, { disabled: current === totalPages })
+        + item('&raquo;', totalPages, { disabled: current === totalPages });
+    }
+
+    function render() {
+      const rows = visibleRows();
+      const size = Number(document.getElementById('pageSize').value) || rows.length || 1;
+      const totalPages = Math.max(1, Math.ceil(rows.length / size));
+
+      page = Math.min(Math.max(1, page), totalPages);
+      const from = (page - 1) * size;
+      const slice = rows.slice(from, from + size);
+
+      document.getElementById('rows').innerHTML = slice.map(r => `
+        <tr>
+          <td class="mono">${esc(r.table)}${r.type === 'VIEW'
+            ? ' <span class="badge text-bg-light border text-muted">view</span>' : ''}</td>
+          <td class="num">${num(r.approxRows)}</td>
+          <td>${historyCell(r)}</td>
+          <td class="num">${r.historyRecords ? num(r.historyRecords)
+            : (r.auditTable ? num(r.auditCount) : '&mdash;')}</td>
+          <td class="small text-muted">${when(r.lastHistoryOn)}</td>
+          <td class="actions-cell">${actionsCell(r)}</td>
+        </tr>`).join('')
+        || '<tr><td colspan="6" class="text-muted text-center py-3">No tables match this filter.</td></tr>';
+
+      document.getElementById('count').innerHTML = rows.length
+        ? `Showing ${num(from + 1)}&ndash;${num(from + slice.length)} of ${num(rows.length)} matching tables
+           (${num(data.rows.length)} in the database)${totalPages > 1 ? ` &middot; page ${num(page)} of ${num(totalPages)}` : ''}.`
+        : `No matches (${num(data.rows.length)} tables in the database).`;
+
+      document.getElementById('pager').innerHTML = pagerHtml(page, totalPages, 'data-page');
+      document.getElementById('tbl').classList.remove('d-none');
+    }
+
+    /* ---------------------------------------------------------------- */
+    /* Snapshot actions, loaded on demand                               */
+    /* ---------------------------------------------------------------- */
+
+    async function loadActions(btn) {
+      const auditTable = btn.dataset.audit;
+      const cell = btn.parentElement;
+      cell.innerHTML = `<span class="spinner-border spinner-border-sm"></span>
+        <span class="small text-muted">Scanning ${esc(auditTable)}...</span>`;
+      try {
+        const res = await fetch('/api/audit-actions?table=' + encodeURIComponent(auditTable));
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.error || res.statusText);
+        loadedActions.set(auditTable, body);
+        cell.innerHTML = actionBadges(body);
+      } catch (e) {
+        cell.innerHTML = `<span class="text-danger small">${esc(e.message)}</span>`;
+      }
+    }
+
+    /* ---------------------------------------------------------------- */
+    /* Audit records: both formats, one common table                    */
+    /* ---------------------------------------------------------------- */
+
+    const rec = { source: 'structured', action: '', q: '', page: 1, pageSize: 25 };
+    let sources = null;
+
+    const SYS_BADGE = {
+      snapshot: ['dark', 'Snapshot'],
+      structured: ['primary', 'Structured'],
+    };
+
+    /**
+     * Renders the stored value faithfully, whatever JSON type it holds.
+     *
+     * A CHANGES value is not always a string: it can be a number, a boolean,
+     * null, or an object. Interpolating an object would print "[object
+     * Object]" and lose the record, so non-scalars are shown as JSON.
+     */
+    function storedValue(value) {
+      if (value === null || value === undefined) return '<span class="text-muted">empty</span>';
+      if (value === '') return '<span class="text-muted">blank</span>';
+      if (typeof value === 'object') return `<span class="mono">${esc(JSON.stringify(value))}</span>`;
+      if (typeof value === 'boolean') return `<span class="mono">${value}</span>`;
+      return esc(value);
+    }
+
+    /**
+     * Renders one side of a field change.
+     *
+     * The stored `old` / `new` value leads, because that is the audited fact.
+     * `old_display` / `new_display` is a caption written at the time of the
+     * change and never re-resolved, so it can disagree with the referenced row
+     * today — it is shown underneath as supporting context, clearly secondary,
+     * and never replaces the value.
+     */
+    function sideValue(value, display, coded) {
+      const main = storedValue(value);
+      const captionDiffers = display !== null && display !== undefined
+        && String(display) !== String(value);
+      return captionDiffers
+        ? `${main}<div class="caption" title="Caption stored with the change, not resolved now">${esc(display)}</div>`
+        : main;
+    }
+
+    /** One row of the field table. */
+    function fieldRow(f) {
+      const flags = [
+        f.malformed ? `<span class="badge text-bg-warning sys-tag ms-1"
+          title="This entry did not carry the expected { old, new } shape. The stored value is
+                 shown unchanged.">odd shape</span>` : '',
+        f.unreadable ? `<span class="badge text-bg-danger sys-tag ms-1"
+          title="The CHANGES column could not be read as JSON. The stored text is shown
+                 verbatim.">unreadable</span>` : '',
+        f.extra ? `<span class="badge text-bg-light border text-muted sys-tag ms-1"
+          title="Extra keys recorded with this change: ${esc(JSON.stringify(f.extra))}">+extra</span>` : '',
+      ].join('');
+
+      return `
+        <tr${f.changed === false ? ' class="unchanged"' : ''}>
+          <td class="fname">${esc(f.label)}${flags}
+            <div class="raw mono">${esc(f.column)}</div></td>
+          <td class="was">${sideValue(f.oldValue, f.oldDisplay, f.coded)}</td>
+          <td class="arrow-sep">${f.changed === false ? '=' : '&rarr;'}</td>
+          <td class="now">${sideValue(f.newValue, f.newDisplay, f.coded)}</td>
+        </tr>`;
+    }
+
+    /**
+     * Compact summary for the table cell. The full diff opens in a dialog,
+     * which keeps rows one line tall however many fields an entry carries.
+     *
+     * The field names are listed, not just a count, so the table is still
+     * scannable without opening anything.
+     */
+    function fieldsCell(r, index) {
+      if (!r.fields.length) {
+        return '<span class="text-muted small">No fields recorded for this entry</span>';
+      }
+
+      const changed = r.fields.filter(f => f.changed !== false);
+      const unchanged = r.fields.filter(f => f.changed === false);
+
+      // A preview of which fields moved, capped by characters rather than
+      // count so one long name cannot push the row wide.
+      const names = [];
+      let budget = 46;
+      for (const f of (changed.length ? changed : r.fields)) {
+        if (budget - f.label.length < 0) break;
+        names.push(f.label);
+        budget -= f.label.length + 2;
+      }
+      const omitted = (changed.length ? changed.length : r.fields.length) - names.length;
+
+      const counts = [];
+      if (changed.length) {
+        counts.push(`<strong>${num(changed.length)}</strong> changed`);
+      }
+      if (unchanged.length) {
+        counts.push(`${num(unchanged.length)} unchanged`);
+      }
+
+      return `
+        <div class="small">${counts.join(' &middot; ')}${r.fullRow
+          ? ' <span class="text-muted">(whole row)</span>' : ''}</div>
+        <div class="raw">${esc(names.join(', '))}${omitted > 0
+          ? ` +${num(omitted)} more` : ''}</div>
+        <button type="button" class="btn btn-sm btn-outline-secondary mt-1"
+                data-changes="${index}">View changes</button>`;
+    }
+
+    /* ---------------------------------------------------------------- */
+    /* Changes dialog                                                   */
+    /* ---------------------------------------------------------------- */
+
+    // Rows for the page currently on screen, so the dialog can look one up
+    // by index without refetching.
+    let pageRecords = [];
+    let lastFocus = null;
+
+    function changesDialog(r) {
+      const [colour, sysLabel] = SYS_BADGE[r.system] || ['secondary', r.system];
+      const who = r.user ? (r.user.name || r.user.email || `user ${r.user.id}`) : null;
+
+      document.getElementById('chgTitle').innerHTML =
+        `${r.action
+            ? `<span class="badge text-bg-${badgeFor(r.action)} me-1">${esc(r.action)}</span>`
+            : ''}${esc(r.recordLabel || r.table || r.auditableType || 'Audit record')}`;
+
+      const facts = [
+        ['Format', `<span class="badge text-bg-${colour} sys-tag">${esc(sysLabel)}</span>
+                    <span class="mono ms-1">${esc(r.source)}</span>`],
+        ['Table', r.table
+          ? `<span class="mono">${esc(r.table)}</span>`
+          : `<span class="text-muted">not resolved</span>`],
+        ['Record', r.recordId !== null
+          ? `<span class="mono">#${num(r.recordId)}</span>`
+          : '<span class="text-muted">no ID column</span>'],
+        ['When', when(r.when)],
+        ['Changed by', who
+          ? `${esc(who)}${r.user.id ? ` <span class="raw">ID ${num(r.user.id)}</span>` : ''}`
+          : '<span class="text-muted">not recorded in this format</span>'],
+        ['From', r.ipAddress
+          ? `<span class="mono">${esc(r.ipAddress)}</span>`
+          : '<span class="text-muted">not recorded in this format</span>'],
+      ];
+      if (r.auditableType && r.system === 'structured') {
+        facts.push(['Entity type', esc(r.auditableType)]);
+      }
+      if (r.auditKey !== null && r.auditKey !== undefined) {
+        facts.push(['Audit row', `<span class="mono">#${num(r.auditKey)}</span>`]);
+      }
+
+      document.getElementById('chgMeta').innerHTML =
+        `<dl class="meta-grid">${facts.map(([k, v]) =>
+          `<dt>${esc(k)}</dt><dd>${v}</dd>`).join('')}</dl>`;
+
+      const changed = r.fields.filter(f => f.changed !== false);
+      const unchanged = r.fields.filter(f => f.changed === false);
+
+      const table = (fields) =>
+        `<table class="table table-sm diff mb-0"><tbody>
+           ${fields.map(fieldRow).join('')}</tbody></table>`;
+
+      let body = '';
+      if (changed.length) {
+        body += `<div class="sec-head">${r.fullRow
+          ? 'Stored row' : `Changed (${num(changed.length)})`}</div>${table(changed)}`;
+      }
+      if (unchanged.length) {
+        body += `<div class="sec-head">Unchanged (${num(unchanged.length)})</div>
+                 ${table(unchanged)}`;
+      }
+      if (!changed.length && !unchanged.length) {
+        body = '<p class="text-muted small mb-0">No fields recorded for this entry.</p>';
+      }
+      if (r.fullRow) {
+        body += `<p class="raw mt-2 mb-0">This table has no <span class="mono">ID</span>
+                 column, so snapshots cannot be grouped per record and there is nothing to
+                 compare against. The stored row is shown in full.</p>`;
+      } else if (r.system === 'snapshot' && !r.hasPredecessor) {
+        body += `<p class="raw mt-2 mb-0">No earlier snapshot exists for this record, so this
+                 is its first — every column is reported as newly set.</p>`;
+      }
+      document.getElementById('chgBody').innerHTML = body;
+
+      document.getElementById('chgFoot').innerHTML =
+        `${num(r.fields.length)} field${r.fields.length === 1 ? '' : 's'} recorded`
+        + (r.system === 'snapshot'
+          ? ' &middot; action and diff derived by comparing snapshots'
+          : ' &middot; action and diff recorded, not derived');
+    }
+
+    function openChanges(index) {
+      const r = pageRecords[index];
+      if (!r) return;
+      changesDialog(r);
+      lastFocus = document.activeElement;
+      const ovl = document.getElementById('chgOvl');
+      ovl.hidden = false;
+      document.body.style.overflow = 'hidden';
+      document.getElementById('chgClose').focus();
+    }
+
+    function closeChanges() {
+      document.getElementById('chgOvl').hidden = true;
+      document.body.style.overflow = '';
+      if (lastFocus) { lastFocus.focus(); lastFocus = null; }
+    }
+
+    function recordRow(r, index) {
+      const [colour, label] = SYS_BADGE[r.system] || ['secondary', r.system];
+      const who = r.user
+        ? (r.user.name || r.user.email || `user ${r.user.id}`)
+        : null;
+
+      return `
+        <tr>
+          <td class="small text-muted">${when(r.when)}</td>
+          <td>
+            <span class="badge text-bg-${colour} sys-tag">${esc(label)}</span>
+            <div class="raw mono mt-1">${esc(r.source)}</div>
+          </td>
+          <td>
+            ${r.recordLabel ? `<div>${esc(r.recordLabel)}</div>` : ''}
+            <span class="mono small">${esc(r.table || r.auditableType || '—')}</span>
+            ${r.recordId !== null ? ` <span class="text-muted small">#${num(r.recordId)}</span>` : ''}
+          </td>
+          <td>${r.action
+            ? `<span class="badge text-bg-${badgeFor(r.action)}">${esc(r.action)}</span>`
+            : '<span class="text-muted small">&mdash;</span>'}</td>
+          <td class="small">
+            ${who ? esc(who) : '<span class="text-muted">not recorded</span>'}
+            ${r.user && r.user.id ? `<div class="raw">ID ${num(r.user.id)}</div>` : ''}
+            ${r.ipAddress ? `<div class="raw mono">${esc(r.ipAddress)}</div>` : ''}
+          </td>
+          <td>${fieldsCell(r, index)}</td>
+        </tr>`;
+    }
+
+    /** Explains what the chosen format can and cannot tell you. */
+    function recordsNotice(d) {
+      const src = d.system === 'structured'
+        ? null
+        : (sources && sources.snapshot.find(s => s.source === d.source));
+
+      if (d.system === 'structured') {
+        return `Action, actor, IP address and the field-level diff are all <strong>recorded</strong>
+                in these tables, so nothing on this page is inferred.`;
+      }
+      const bits = [`Action and the field-level diff are <strong>derived</strong> here by comparing
+        each snapshot with the previous one for the same record &mdash; these tables store a full
+        row copy and no action column. Every column of the stored row is kept: changed ones lead,
+        unchanged ones are collapsed behind the toggle, none are discarded.`];
+      if (src && src.available.user) {
+        bits.push(`"Changed by" comes from <span class="mono">${esc(src.actorColumn)}</span>,
+                   resolved against <span class="mono">MST_USER</span>.`);
+      } else {
+        bits.push(`This table records no actor column, so "changed by" is empty.`);
+      }
+      bits.push(`IP address is never recorded in this format.`);
+      if (d.actionFilterIsPostFilter) {
+        bits.push(`<strong>Note:</strong> the action filter is applied after the page is read,
+                   because the action is not stored &mdash; so a page may show fewer rows than the
+                   page size.`);
+      }
+      return bits.join(' ');
+    }
+
+    async function loadRecords() {
+      document.getElementById('recRows').innerHTML =
+        `<tr><td colspan="6" class="p-4 text-muted">
+           <span class="spinner-border spinner-border-sm"></span> Loading audit records...</td></tr>`;
+
+      const params = new URLSearchParams({
+        source: rec.source, page: rec.page, pageSize: rec.pageSize,
+      });
+      if (rec.action) params.set('action', rec.action);
+      if (rec.q) params.set('q', rec.q);
+
+      try {
+        const res = await fetch('/api/audit-records?' + params);
+        const d = await res.json();
+        if (!res.ok) throw new Error(d.error || res.statusText);
+
+        // Held so the dialog can render any row without refetching.
+        pageRecords = d.rows;
+
+        document.getElementById('recRows').innerHTML = d.rows.length
+          ? d.rows.map((row, i) => recordRow(row, i)).join('')
+          : `<tr><td colspan="6" class="text-muted text-center py-4">
+               No audit records match this filter.</td></tr>`;
+
+        const from = d.total === 0 ? 0 : (d.page - 1) * d.pageSize + 1;
+        const to = Math.min(d.page * d.pageSize, d.total);
+        document.getElementById('recCount').innerHTML = d.total
+          ? `Showing ${num(from)}&ndash;${num(to)} of ${num(d.total)} records`
+          : 'No records';
+        document.getElementById('recPager').innerHTML =
+          pagerHtml(d.page, d.totalPages, 'data-rec-page');
+        document.getElementById('recScope').innerHTML = d.system === 'structured'
+          ? `${num(d.total)} records in the new format`
+          : `<span class="mono">${esc(d.source)}</span> &middot; ${num(d.total)} snapshots`;
+        document.getElementById('recNotice').innerHTML = recordsNotice(d);
+      } catch (e) {
+        document.getElementById('recRows').innerHTML =
+          `<tr><td colspan="6" class="text-danger small p-3">
+             Could not load records: ${esc(e.message)}</td></tr>`;
+        document.getElementById('recCount').textContent = '';
+        document.getElementById('recPager').innerHTML = '';
+      }
+    }
+
+    /** Builds the source picker, grouped by format. */
+    function fillSources(d) {
+      sources = d;
+      const sel = document.getElementById('recSource');
+
+      const structured = d.structured.map(s =>
+        `<option value="${esc(s.source)}">${esc(s.source)}</option>`).join('');
+      const snapshot = d.snapshot.map(s =>
+        `<option value="${esc(s.source)}">${esc(s.source)}${s.table
+          ? ` \u2192 ${esc(s.table)}` : ''}${s.groupable ? '' : ' (no ID column)'}</option>`).join('');
+
+      sel.innerHTML = `
+        <option value="structured">All new-format tables (${num(d.totals.structured)})</option>
+        ${structured ? `<optgroup label="New format \u2014 one table at a time">${structured}</optgroup>` : ''}
+        ${snapshot ? `<optgroup label="Snapshot format (${num(d.totals.snapshot)}) \u2014 pick one">${snapshot}</optgroup>` : ''}`;
+      sel.value = rec.source;
+    }
+
+    /** Opens the records panel pre-filtered to one source. */
+    function openRecords(source) {
+      rec.source = source;
+      rec.action = '';
+      rec.q = '';
+      rec.page = 1;
+      document.getElementById('recAction').value = '';
+      document.getElementById('recSearch').value = '';
+      const sel = document.getElementById('recSource');
+      if (sel) sel.value = source;
+      loadRecords();
+      document.getElementById('recordsPanel').scrollIntoView({ block: 'start', behavior: 'smooth' });
+    }
+
+    /* ---------------------------------------------------------------- */
+    /* Events                                                           */
+    /* ---------------------------------------------------------------- */
+
+    document.getElementById('rows').addEventListener('click', (e) => {
+      const snap = e.target.closest('button[data-audit]');
+      if (snap) return loadActions(snap);
+      const open = e.target.closest('button[data-open-source]');
+      if (open) return openRecords(open.dataset.openSource);
+    });
+
+    document.getElementById('pager').addEventListener('click', (e) => {
+      const link = e.target.closest('a[data-page]');
+      if (!link) return;
+      e.preventDefault();
+      if (link.parentElement.classList.contains('disabled')) return;
+      page = Number(link.dataset.page);
+      render();
+      document.getElementById('tbl').scrollIntoView({ block: 'start', behavior: 'smooth' });
+    });
+
+    document.getElementById('recPager').addEventListener('click', (e) => {
+      const link = e.target.closest('a[data-rec-page]');
+      if (!link) return;
+      e.preventDefault();
+      if (link.parentElement.classList.contains('disabled')) return;
+      rec.page = Number(link.dataset.recPage);
+      loadRecords();
+    });
+
+    document.getElementById('recRows').addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-changes]');
+      if (btn) openChanges(Number(btn.dataset.changes));
+    });
+
+    // Close on the X, the footer button, a backdrop click, or Escape.
+    document.getElementById('chgClose').addEventListener('click', closeChanges);
+    document.getElementById('chgCloseBtn').addEventListener('click', closeChanges);
+    document.getElementById('chgOvl').addEventListener('click', (e) => {
+      if (e.target.id === 'chgOvl') closeChanges();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !document.getElementById('chgOvl').hidden) closeChanges();
+    });
+
+    document.getElementById('recSource').addEventListener('change', (e) => {
+      rec.source = e.target.value;
+      rec.page = 1;
+      loadRecords();
+    });
+
+    document.getElementById('recAction').addEventListener('change', (e) => {
+      rec.action = e.target.value;
+      rec.page = 1;
+      loadRecords();
+    });
+
+    document.getElementById('recPageSize').addEventListener('change', (e) => {
+      rec.pageSize = Number(e.target.value);
+      rec.page = 1;
+      loadRecords();
+    });
+
+    let recDebounce;
+    document.getElementById('recSearch').addEventListener('input', (e) => {
+      clearTimeout(recDebounce);
+      const value = e.target.value;
+      recDebounce = setTimeout(() => {
+        rec.q = value;
+        rec.page = 1;
+        loadRecords();
+      }, 300);
+    });
+
+    // Changing any filter invalidates the current page number.
+    for (const id of ['search', 'filter', 'pageSize']) {
+      document.getElementById(id).addEventListener('input', () => {
+        if (!data) return;
+        page = 1;
+        render();
+      });
+    }
+
+    // Coverage overview and the source list are independent; the records table
+    // only needs the sources, so it does not wait for the 269-table scan.
+    fetch('/api/audit-sources')
+      .then(r => r.json())
+      .then(body => {
+        if (body.error) throw new Error(body.error);
+        fillSources(body);
+      })
+      .catch(() => { /* the picker stays on its default option */ })
+      .finally(loadRecords);
+
+    fetch('/api/audit-overview')
+      .then(r => r.json())
+      .then(body => {
+        if (body.error) throw new Error(body.error);
+        data = body;
+        document.getElementById('dbName').textContent = body.database;
+        document.getElementById('status').classList.add('d-none');
+        summary(body);
+        render();
+      })
+      .catch(e => {
+        document.getElementById('status').className = 'alert alert-danger';
+        document.getElementById('status').textContent = 'Failed to load: ' + e.message;
+      });
+  </script>
+</body>
+</html>

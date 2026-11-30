@@ -1,0 +1,639 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Volunteer Dashboard</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="/app.css" rel="stylesheet">
+  <script src="/brand.js"></script>
+  <script src="/chart.js"></script>
+  <script src="/tablecsv.js"></script>
+  <script src="/nav.js" defer></script>
+  <style>
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .875rem; }
+    .num { text-align: right; font-variant-numeric: tabular-nums; }
+    .kpi { font-size: 1.6rem; font-weight: 600; line-height: 1.1; }
+    .kpi-sub { font-size: .75rem; }
+    .bar { height: 6px; border-radius: 3px; background: #e9ecef; overflow: hidden; }
+    .bar > span { display: block; height: 100%; background: #0d6efd; }
+  </style>
+</head>
+<body data-page="Volunteer Dashboard">
+  <div id="nav"></div>
+
+  <div class="app-container my-4">
+    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+      <div>
+        <h4 class="mb-1">Volunteer Dashboard</h4>
+        <p class="text-muted mb-0">
+          Aggregated from <span class="mono">MST_VOLUNTEER</span>,
+          <span class="mono">TXN_VOLUNTEER_ASSIGNMENT</span> and
+          <span class="mono">TXN_VOLUNTEER_PERIODIC_DATA</span> (weekly reports).
+        </p>
+      </div>
+      <div class="d-flex flex-column align-items-end gap-2">
+        <button class="btn btn-sm btn-primary" id="exportBtn" type="button">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"
+               style="vertical-align:-2px">
+            <path d="M12 3v12m0 0 4-4m-4 4-4-4M4 19h16" stroke="currentColor"
+                  stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          Download Excel
+        </button>
+        <div class="text-muted small text-end" id="meta"></div>
+      </div>
+    </div>
+
+    <div id="status" class="text-muted my-4">Loading volunteer data...</div>
+
+    <div id="dash" class="d-none">
+      <div id="quality"></div>
+
+      <h6 class="text-uppercase text-muted mt-4 mb-2" style="font-size:.75rem; letter-spacing:.05em">Volunteers</h6>
+      <div class="row g-2" id="kpiVolunteers"></div>
+
+      <h6 class="text-uppercase text-muted mt-4 mb-2" style="font-size:.75rem; letter-spacing:.05em">Weekly reporting &amp; reach</h6>
+      <div class="row g-2" id="kpiReports"></div>
+
+      <div class="row g-3 mt-4">
+        <div class="col-12">
+          <div class="panel">
+            <div class="toolbar d-flex justify-content-between align-items-center flex-wrap gap-2">
+              <div>
+                <strong id="trendTitle">Activity over time</strong>
+                <span class="text-muted small ms-2" id="trendSummary"></span>
+              </div>
+              <select class="form-select form-select-sm w-auto" id="trendMetric"
+                      aria-label="Metric to plot"></select>
+            </div>
+            <div class="px-2 pt-2">
+              <div id="trendChart"></div>
+            </div>
+            <div class="range-row" id="trendRanges"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="row g-3 mt-1">
+        <div class="col-lg-5">
+          <div class="border rounded p-3 h-100">
+            <strong class="d-block mb-2">Assignment status</strong>
+            <table class="table table-sm mb-0"><tbody id="statusRows"></tbody></table>
+            <p class="text-muted mb-0 mt-1" style="font-size:.75rem">In the workflow order defined by the model.</p>
+          </div>
+        </div>
+        <div class="col-lg-7">
+          <div class="border rounded p-3 h-100">
+            <strong class="d-block mb-2">Subjects taught</strong>
+            <table class="table table-sm mb-0">
+              <thead><tr><th>Subject</th><th class="num">Reports</th><th class="num">Students</th></tr></thead>
+              <tbody id="subjectRows"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="row g-3 mt-1">
+        <div class="col-lg-4">
+          <div class="border rounded p-3 h-100">
+            <strong class="d-block mb-2">Gender</strong>
+            <table class="table table-sm mb-0"><tbody id="genderRows"></tbody></table>
+          </div>
+        </div>
+        <div class="col-lg-4">
+          <div class="border rounded p-3 h-100">
+            <strong class="d-block mb-2">Occupation</strong>
+            <table class="table table-sm mb-0"><tbody id="occupationRows"></tbody></table>
+          </div>
+        </div>
+        <div class="col-lg-4">
+          <div class="border rounded p-3 h-100">
+            <strong class="d-block mb-2">Reach by year</strong>
+            <table class="table table-sm mb-0">
+              <thead><tr><th>Year</th><th class="num">Answered</th><th class="num">Students</th></tr></thead>
+              <tbody id="yearRows"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="row g-3 mt-1">
+        <div class="col-12">
+          <div class="panel">
+            <div class="toolbar">
+              <div class="row g-2 align-items-center">
+                <div class="col-md-5">
+                  <strong>Organisations</strong>
+                  <span class="text-muted small ms-1" id="orgSummary"></span>
+                </div>
+                <div class="col-md-4">
+                  <input type="search" class="form-control form-control-sm" id="orgSearch"
+                         placeholder="Search organisation...">
+                </div>
+                <div class="col-md-2">
+                  <select class="form-select form-select-sm" id="orgPageSize"
+                          aria-label="Rows per page">
+                    <option value="10" selected>10 / page</option>
+                    <option value="25">25 / page</option>
+                    <option value="50">50 / page</option>
+                    <option value="100">100 / page</option>
+                  </select>
+                </div>
+                <div class="col-md-1 text-end">
+                  <button class="btn btn-sm btn-outline-secondary w-100" id="orgCsv"
+                          title="Download the organisations on this page as CSV">CSV</button>
+                </div>
+              </div>
+            </div>
+            <div class="table-responsive">
+              <table class="table data align-middle" id="orgTable">
+                <thead>
+                  <tr>
+                    <th class="sortable" data-org-sort="name">
+                      Organisation <span class="arrow">&#8597;</span></th>
+                    <th class="sortable num" data-org-sort="volunteers">
+                      Volunteers <span class="arrow">&#8597;</span></th>
+                  </tr>
+                </thead>
+                <tbody id="orgRows"></tbody>
+              </table>
+            </div>
+            <div class="foot d-flex flex-wrap justify-content-between align-items-center gap-2">
+              <span class="text-muted small" id="orgCount"></span>
+              <nav aria-label="Organisation pages">
+                <ul class="pagination pagination-sm" id="orgPager"></ul>
+              </nav>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Export options -->
+  <div class="modal fade" id="exportModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-header">
+          <div>
+            <h5 class="modal-title mb-0">Download volunteer data</h5>
+            <div class="text-muted small">One row per volunteer, as an Excel workbook</div>
+          </div>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+
+        <div class="modal-body">
+          <label class="form-label small fw-semibold">Which volunteers</label>
+          <select class="form-select mb-3" id="exportScope">
+            <option value="all" selected>All volunteers</option>
+            <option value="reporting">Only those who have submitted a report</option>
+            <option value="never-reported">Only those who have never reported</option>
+          </select>
+
+          <div class="form-check mb-2">
+            <input class="form-check-input" type="checkbox" id="exportContact">
+            <label class="form-check-label small" for="exportContact">
+              Include contact details (email and mobile)
+            </label>
+          </div>
+          <div class="alert alert-warning py-2 small mb-3" role="alert">
+            Contact details are personal data and are left out by default.
+            Only include them if you are cleared to share them.
+            <span class="d-block mt-1 text-body-secondary">
+              Your name is written into the workbook's &ldquo;About&rdquo; sheet, and a line is
+              printed to the server console. Nothing is written to the database.
+            </span>
+          </div>
+
+          <div class="border rounded p-2 small text-muted" id="exportPreview">
+            Checking what will be included...
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cancel</button>
+          <a class="btn btn-sm btn-primary" id="exportGo" href="#">Download</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const nf = new Intl.NumberFormat();
+    const num = (v) => v === null || v === undefined ? '&mdash;' : nf.format(v);
+    const pct = (v) => v === null || v === undefined ? '&mdash;' : (v * 100).toFixed(1) + '%';
+    // Stored text, used as-is. Converting to a Date and back would shift the
+    // day by the local UTC offset.
+    const day = (s) => s ? esc(String(s).slice(0, 10)) : '&mdash;';
+
+    const kpi = (label, value, sub) => `
+      <div class="col-6 col-md-4 col-xl-2">
+        <div class="border rounded p-2 h-100">
+          <div class="text-muted small">${esc(label)}</div>
+          <div class="kpi">${value}</div>
+          <div class="text-muted kpi-sub">${sub || '&nbsp;'}</div>
+        </div>
+      </div>`;
+
+    /** Rows with a share-of-total bar. */
+    function shareRows(items, valueKey, total) {
+      return items.map(i => {
+        const v = i[valueKey] || 0;
+        const share = total ? v / total : 0;
+        return `<tr>
+          <td>${esc(i.label)}
+            <div class="bar mt-1"><span style="width:${(share * 100).toFixed(1)}%"></span></div>
+          </td>
+          <td class="num align-middle">${num(v)}<br>
+            <span class="text-muted" style="font-size:.7rem">${pct(share)}</span></td>
+        </tr>`;
+      }).join('');
+    }
+
+    function renderQuality(q) {
+      if (!q.excluded) {
+        document.getElementById('quality').innerHTML = '';
+        return;
+      }
+      // data-csv carries the raw value so the CSV holds plain numbers rather
+      // than the thousands-separated text shown on screen.
+      const cell = (value, cls = 'num') =>
+        `<td class="${cls}" data-csv="${value === null || value === undefined ? '' : value}">`
+        + `${num(value)}</td>`;
+
+      const rows = q.rows.map(r => `
+        <tr>
+          <td class="mono" data-csv="${r.ID}">${r.ID}</td>
+          <td class="mono text-muted" data-csv="${r.assignmentId}">${r.assignmentId}</td>
+          <td class="small" data-csv="${esc(String(r.weekEnding || '').slice(0, 10))}">
+            ${day(r.weekEnding)}</td>
+          ${cell(r.BOYS)}
+          ${cell(r.GIRLS)}
+          ${cell(r.MENS)}
+          ${cell(r.WOMENS)}
+          ${cell(r.sessionHours)}
+          ${cell(r.sessions)}
+          ${cell(r.exposure)}
+        </tr>`).join('');
+
+      renderQualityPanel(q, rows);
+    }
+
+    function renderQualityPanel(q, rows) {
+      document.getElementById('quality').innerHTML = `
+        <div class="alert alert-warning mb-0" role="alert">
+          <strong>${num(q.excluded)} of ${num(q.totalReports)} weekly reports are excluded from the figures below</strong>
+          because they contain impossible values. Left in, they would report over 2.1 billion students
+          and 1.6 trillion exposure hours.
+          <div class="small mt-1">Rule applied: ${esc(q.rule)}.</div>
+          <div class="d-flex gap-2 mt-2">
+            <button class="btn btn-sm btn-outline-dark" data-bs-toggle="collapse"
+                    data-bs-target="#qrows" aria-expanded="false">Show the excluded rows</button>
+            <button class="btn btn-sm btn-outline-dark" id="qualityCsv"
+                    title="Download these ${num(q.excluded)} rows as CSV">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden="true"
+                   style="vertical-align:-2px">
+                <path d="M12 3v12m0 0 4-4m-4 4-4-4M4 19h16" stroke="currentColor"
+                      stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+              Download Excluded in CSV
+            </button>
+          </div>
+          <div class="collapse mt-2" id="qrows">
+            <table class="table table-sm bg-white mb-0" id="qualityTable">
+              <thead><tr>
+                <th>ID</th><th>Assignment</th><th>Week ending</th>
+                <th class="num">Boys</th><th class="num">Girls</th><th class="num">Men</th><th class="num">Women</th>
+                <th class="num">Hours</th><th class="num">Sessions</th><th class="num">Exposure</th>
+              </tr></thead>
+              <tbody>${rows}</tbody>
+            </table>
+          </div>
+        </div>`;
+
+      document.getElementById('qualityCsv').addEventListener('click', () => {
+        downloadTableAsCsv(document.getElementById('qualityTable'),
+                           csvFilename('excluded-weekly-reports'));
+      });
+    }
+
+    /* ---------------- organisations ---------------- */
+
+    const orgs = { page: 1, pageSize: 10, sort: 'volunteers', dir: 'desc', q: '' };
+
+    function renderOrgSort() {
+      document.querySelectorAll('th[data-org-sort]').forEach(th => {
+        const active = th.dataset.orgSort === orgs.sort;
+        th.classList.toggle('active', active);
+        th.querySelector('.arrow').innerHTML =
+          active ? (orgs.dir === 'asc' ? '&#9650;' : '&#9660;') : '&#8597;';
+        th.setAttribute('aria-sort', active
+          ? (orgs.dir === 'asc' ? 'ascending' : 'descending') : 'none');
+      });
+    }
+
+    function renderOrgPager(data) {
+      const pager = document.getElementById('orgPager');
+      const { page, totalPages } = data;
+      if (totalPages <= 1) { pager.innerHTML = ''; return; }
+
+      const span = 7;
+      let start = Math.max(1, page - Math.floor(span / 2));
+      const end = Math.min(totalPages, start + span - 1);
+      start = Math.max(1, end - span + 1);
+
+      const item = (label, target, { disabled = false, active = false } = {}) => `
+        <li class="page-item${disabled ? ' disabled' : ''}${active ? ' active' : ''}">
+          <a class="page-link" href="#" data-org-page="${target}">${label}</a>
+        </li>`;
+
+      let html = item('&laquo;', 1, { disabled: page === 1 })
+               + item('&lsaquo;', page - 1, { disabled: page === 1 });
+      if (start > 1) html += item('1', 1) + (start > 2 ? item('&hellip;', page, { disabled: true }) : '');
+      for (let p = start; p <= end; p++) html += item(String(p), p, { active: p === page });
+      if (end < totalPages) {
+        html += (end < totalPages - 1 ? item('&hellip;', page, { disabled: true }) : '')
+              + item(String(totalPages), totalPages);
+      }
+      html += item('&rsaquo;', page + 1, { disabled: page === totalPages })
+            + item('&raquo;', totalPages, { disabled: page === totalPages });
+      pager.innerHTML = html;
+    }
+
+    async function loadOrgs() {
+      const params = new URLSearchParams({
+        page: orgs.page, pageSize: orgs.pageSize, sort: orgs.sort, dir: orgs.dir,
+      });
+      if (orgs.q) params.set('q', orgs.q);
+
+      try {
+        const res = await fetch(`/api/volunteer-organisations?${params}`);
+        const d = await res.json();
+        if (!res.ok) throw new Error(d.error || res.statusText);
+        orgs.page = d.page;
+
+        document.getElementById('orgRows').innerHTML = d.rows.length
+          ? d.rows.map(o => `
+              <tr>
+                <td data-csv="${esc(o.name)}">${esc(o.name)}${o.variants > 1
+                  ? ` <span class="badge text-bg-light border text-muted"
+                        title="Entered ${o.variants} different ways, merged here"
+                        >${o.variants} spellings</span>` : ''}</td>
+                <td class="num" data-csv="${o.volunteers}">${num(o.volunteers)}</td>
+              </tr>`).join('')
+          : '<tr data-csv-skip><td colspan="2" class="text-center text-muted py-4">'
+            + 'No organisation matches that search.</td></tr>';
+
+        const from = d.total === 0 ? 0 : (d.page - 1) * d.pageSize + 1;
+        const to = Math.min(d.page * d.pageSize, d.total);
+        document.getElementById('orgCount').innerHTML = d.total
+          ? `Showing <strong>${num(from)}&ndash;${num(to)}</strong> of ${num(d.total)} organisations`
+            + (d.totalPages > 1 ? ` &middot; page ${d.page} of ${d.totalPages}` : '')
+          : 'No matches';
+
+        document.getElementById('orgSummary').innerHTML =
+          `${num(d.summary.organisations)} distinct, from`
+          + ` ${num(d.summary.volunteersTotal - d.summary.withoutOrganisation)} volunteers`
+          + ` &middot; ${num(d.summary.withoutOrganisation)} not recorded`;
+
+        renderOrgPager(d);
+        renderOrgSort();
+      } catch (e) {
+        document.getElementById('orgRows').innerHTML =
+          `<tr data-csv-skip><td colspan="2" class="text-danger text-center py-3">
+             Could not load organisations: ${esc(e.message)}</td></tr>`;
+      }
+    }
+
+    let orgDebounce;
+    document.getElementById('orgSearch').addEventListener('input', (e) => {
+      clearTimeout(orgDebounce);
+      const value = e.target.value;
+      orgDebounce = setTimeout(() => { orgs.q = value.trim(); orgs.page = 1; loadOrgs(); }, 250);
+    });
+    document.getElementById('orgPageSize').addEventListener('change', (e) => {
+      orgs.pageSize = Number(e.target.value); orgs.page = 1; loadOrgs();
+    });
+    document.querySelectorAll('th[data-org-sort]').forEach(th => {
+      th.addEventListener('click', () => {
+        const column = th.dataset.orgSort;
+        if (orgs.sort === column) {
+          orgs.dir = orgs.dir === 'asc' ? 'desc' : 'asc';
+        } else {
+          orgs.sort = column;
+          orgs.dir = column === 'name' ? 'asc' : 'desc';
+        }
+        orgs.page = 1;
+        loadOrgs();
+      });
+    });
+    document.getElementById('orgPager').addEventListener('click', (e) => {
+      const link = e.target.closest('a[data-org-page]');
+      if (!link) return;
+      e.preventDefault();
+      if (link.parentElement.classList.contains('disabled')) return;
+      orgs.page = Number(link.dataset.orgPage);
+      loadOrgs();
+    });
+    document.getElementById('orgCsv').addEventListener('click', () => {
+      downloadTableAsCsv(document.getElementById('orgTable'), csvFilename('organisations'));
+    });
+
+    /* ---------------- activity chart ---------------- */
+
+    const trend = {
+      chart: null,
+      range: '12m',
+      metric: 'students',
+      data: null,
+    };
+
+    /** Compact axis labels (12k), full numbers in the tooltip. */
+    function metricFormat(value, compact) {
+      const v = Math.round(Number(value) || 0);
+      if (!compact) return nf.format(v);
+      if (v >= 1000000) return `${(v / 1000000).toFixed(v % 1000000 === 0 ? 0 : 1)}m`;
+      if (v >= 1000) return `${(v / 1000).toFixed(v % 1000 === 0 ? 0 : 1)}k`;
+      return String(v);
+    }
+
+    function renderRangeRow(ranges) {
+      document.getElementById('trendRanges').innerHTML = ranges.map(r => `
+        <button class="range-btn${r.key === trend.range ? ' active' : ''}"
+                data-range="${esc(r.key)}" aria-pressed="${r.key === trend.range}">
+          <span class="rb-label">${esc(r.label)}</span>
+          <span class="rb-value">${metricFormat(r[trend.metric], true)}</span>
+        </button>`).join('');
+    }
+
+    function renderMetricPicker(metrics) {
+      const select = document.getElementById('trendMetric');
+      if (select.options.length) return;
+      select.innerHTML = metrics.map(m =>
+        `<option value="${esc(m.key)}"${m.key === trend.metric ? ' selected' : ''}>
+           ${esc(m.label)}</option>`).join('');
+    }
+
+    function paintTrend() {
+      const d = trend.data;
+      if (!d) return;
+      const label = (d.metrics.find(m => m.key === trend.metric) || {}).label || trend.metric;
+      const current = d.ranges.find(r => r.key === trend.range) || {};
+
+      trend.chart.update({
+        points: d.points,
+        valueKey: trend.metric,
+        granularity: d.granularity,
+        format: metricFormat,
+        label,
+      });
+
+      document.getElementById('trendTitle').textContent = `${label} over time`;
+      document.getElementById('trendSummary').innerHTML =
+        `<strong>${metricFormat(d.summary.total)}</strong> over ${d.summary.buckets}`
+        + ` ${d.granularity === 'month' ? 'months' : 'weeks'}`
+        + `${d.summary.peakDate ? `. Busiest ${d.granularity === 'month' ? 'month' : 'week'}`
+            + ` ${day(d.summary.peakDate)} with ${metricFormat(d.summary.peak)}` : ''}`
+        + `, average ${metricFormat(d.summary.average)}.`
+        + ` <span class="text-muted">Windows measured back from ${day(d.anchor)},`
+        + ` the latest week in the data.</span>`;
+
+      renderRangeRow(d.ranges);
+    }
+
+    async function loadTrend() {
+      try {
+        const res = await fetch(`/api/volunteer-trend?range=${trend.range}&metric=${trend.metric}`);
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.error || res.statusText);
+        trend.data = body;
+        renderMetricPicker(body.metrics);
+        paintTrend();
+      } catch (e) {
+        document.getElementById('trendSummary').innerHTML =
+          `<span class="text-danger">Could not load trend: ${esc(e.message)}</span>`;
+      }
+    }
+
+    document.getElementById('trendRanges').addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-range]');
+      if (!btn || btn.dataset.range === trend.range) return;
+      trend.range = btn.dataset.range;
+      loadTrend();
+    });
+
+    document.getElementById('trendMetric').addEventListener('change', (e) => {
+      trend.metric = e.target.value;
+      // Every metric is already in the payload, so no refetch is needed.
+      paintTrend();
+    });
+
+    function render(d) {
+      const h = d.headline;
+
+      document.getElementById('meta').innerHTML =
+        `Weeks covered ${day(h.firstWeek)} to ${day(h.lastWeek)}<br>
+         <span class="mono">${esc(d.source.exposureFormula)}</span><br>
+         built in ${num(d.tookMs)} ms`;
+
+      document.getElementById('kpiVolunteers').innerHTML = [
+        kpi('Registered', num(h.volunteers), 'in MST_VOLUNTEER'),
+        kpi('With an assignment', num(h.volunteersAssigned),
+            pct(h.volunteers ? h.volunteersAssigned / h.volunteers : null) + ' of registered'),
+        kpi('Submitted a report', num(h.volunteersReporting),
+            pct(h.volunteers ? h.volunteersReporting / h.volunteers : null) + ' of registered'),
+        kpi('Assignments', num(h.assignments), 'volunteer &times; opportunity'),
+        kpi('Opportunities', num(h.opportunities), 'published'),
+        kpi('Mentors', num(h.mentors), 'assigned to volunteers'),
+      ].join('');
+
+      document.getElementById('kpiReports').innerHTML = [
+        kpi('Weekly reports', num(h.reports), `${num(h.pending)} awaiting a response`),
+        kpi('Answered', num(h.responded), pct(h.responseRate) + ' response rate'),
+        kpi('Verified', num(h.verified),
+            pct(h.responded ? h.verified / h.responded : null) + ' of answered'),
+        kpi('Students reached', num(h.students), `${num(h.boys)} boys &middot; ${num(h.girls)} girls`),
+        kpi('Exposure', num(h.exposure), 'student-hours &divide; 2'),
+        kpi('Session hours', num(h.sessionHours), `${num(h.sessions)} sessions`),
+      ].join('');
+
+      const b = d.breakdowns;
+      document.getElementById('genderRows').innerHTML = shareRows(b.gender, 'volunteers', h.volunteers);
+      document.getElementById('occupationRows').innerHTML = shareRows(b.occupation, 'volunteers', h.volunteers);
+      document.getElementById('statusRows').innerHTML = shareRows(b.assignmentStatus, 'assignments', h.assignments);
+
+      document.getElementById('yearRows').innerHTML = b.byYear.map(y => `
+        <tr><td>${esc(y.label)}</td><td class="num">${num(y.responded)}</td>
+            <td class="num">${num(y.students)}</td></tr>`).join('');
+
+      document.getElementById('subjectRows').innerHTML = b.bySubject.map(s => `
+        <tr><td>${esc(s.label)}</td><td class="num">${num(s.reports)}</td>
+            <td class="num">${num(s.students)}</td></tr>`).join('');
+
+      renderQuality(d.dataQuality);
+
+      document.getElementById('status').classList.add('d-none');
+      document.getElementById('dash').classList.remove('d-none');
+
+      // The chart needs a laid-out container to measure its width.
+      trend.chart = createAreaChart(document.getElementById('trendChart'));
+      loadTrend();
+      loadOrgs();
+    }
+
+    /* ---------------- export ---------------- */
+
+    const exportOptions = () => {
+      const params = new URLSearchParams({ scope: document.getElementById('exportScope').value });
+      if (document.getElementById('exportContact').checked) params.set('contact', 'include');
+      return params;
+    };
+
+    async function refreshExportPreview() {
+      const box = document.getElementById('exportPreview');
+      const params = exportOptions();
+      document.getElementById('exportGo').href = `/api/volunteer-export.xlsx?${params}`;
+      box.textContent = 'Checking what will be included...';
+      try {
+        const res = await fetch(`/api/volunteer-export/preview?${params}`);
+        const p = await res.json();
+        if (!res.ok) throw new Error(p.error || res.statusText);
+        box.innerHTML =
+          `<strong>${num(p.rows)} rows</strong> &times; ${num(p.columns)} columns`
+          + `<br><span class="mono">${esc(p.filename)}</span>`
+          + `<br>Each row is one volunteer, with their assignments and weekly reports summed.`;
+      } catch (e) {
+        box.innerHTML = `<span class="text-danger">Could not check: ${esc(e.message)}</span>`;
+      }
+    }
+
+    let exportModal = null;
+    document.getElementById('exportBtn').addEventListener('click', () => {
+      exportModal = exportModal || new bootstrap.Modal(document.getElementById('exportModal'));
+      refreshExportPreview();
+      exportModal.show();
+    });
+    document.getElementById('exportScope').addEventListener('change', refreshExportPreview);
+    document.getElementById('exportContact').addEventListener('change', refreshExportPreview);
+    document.getElementById('exportGo').addEventListener('click', () => {
+      // The browser handles the download; just dismiss the dialog.
+      setTimeout(() => exportModal && exportModal.hide(), 400);
+    });
+
+    fetch('/api/volunteer-dashboard')
+      .then(r => r.json())
+      .then(body => {
+        if (body.error) throw new Error(body.error);
+        render(body);
+      })
+      .catch(e => {
+        const s = document.getElementById('status');
+        s.className = 'alert alert-danger';
+        s.textContent = 'Failed to load: ' + e.message;
+      });
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

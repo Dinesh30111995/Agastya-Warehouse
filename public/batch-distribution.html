@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Batch Distribution</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="/app.css" rel="stylesheet">
+  <script src="/brand.js"></script>
+  <script src="/nav.js" defer></script>
+  <script src="/chart.js"></script>
+  <script src="/preview.js"></script>
+</head>
+<body data-page="Batch Distribution">
+  <div id="nav"></div>
+
+  <div class="app-container my-4">
+    <div class="page-head mb-3">
+      <h4 id="previewTitle">Batch Distribution</h4>
+      <p class="text-muted mb-0" id="previewIntro"></p>
+    </div>
+
+    <div class="alert alert-secondary py-2 small" role="alert" id="previewNotice"></div>
+
+    <div id="previewBody" class="d-none">
+      <h6 class="text-uppercase text-muted mt-4 mb-2"
+          style="font-size:.75rem; letter-spacing:.05em">Overview</h6>
+      <div class="row g-2" id="previewKpis"></div>
+
+      <div class="row g-3 mt-4">
+        <div class="col-12">
+          <div class="panel">
+            <div class="toolbar d-flex justify-content-between align-items-center flex-wrap gap-2">
+              <div>
+                <strong id="previewChartTitle"></strong>
+                <span class="text-muted small ms-2" id="previewChartSummary"></span>
+              </div>
+            </div>
+            <div class="px-2 pt-2"><div id="previewChart"></div></div>
+            <div class="range-row" id="previewRanges"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="row g-3 mt-1" id="previewTables"></div>
+    </div>
+  </div>
+
+  <script>
+    renderPreview({
+      title: 'Batch Distribution',
+      intro: 'Batch allocation and distribution across channels and regions.',
+      sourceTables: ['ACTILEARN_BATCH', 'ACTILEARN_BATCH_ALLOCATIONS',
+                     'ACTILEARN_BATCH_DISTRIBUTIONS', 'ACTILEARN_CHANNEL_TYPE'],
+      kpis: [
+        { label: 'Batches',       value: '326',    note: 'created to date' },
+        { label: 'Allocated',     value: '284',    note: '87% of batches' },
+        { label: 'Distributed',   value: '241',    note: '85% of allocated' },
+        { label: 'Units shipped', value: '18,940', note: 'across 4 channels' },
+        { label: 'In transit',    value: '1,246',  note: '32 consignments' },
+        { label: 'Pending',       value: '42',     note: 'awaiting allocation' },
+      ],
+      chart: { label: 'Units distributed', seed: 76543210, scale: 420 },
+      tables: [
+        {
+          title: 'Channel type',
+          columns: ['Channel', 'Batches', 'Units'],
+          rows: [
+            ['Mobile Lab', '128', '7,842'],
+            ['Science Centre', '96', '5,460'],
+            ['Lab on a Bike', '68', '3,914'],
+            ['Partner school', '34', '1,724'],
+          ],
+        },
+        {
+          title: 'Distribution status',
+          columns: ['Status', 'Consignments', 'Units'],
+          rows: [
+            ['Delivered', '198', '15,320'],
+            ['In transit', '32', '1,246'],
+            ['Scheduled', '26', '1,882'],
+            ['Held', '9', '492'],
+          ],
+        },
+        {
+          title: 'Region coverage',
+          columns: ['Region', 'Batches', 'Units'],
+          rows: [
+            ['Karnataka', '86', '5,128'],
+            ['Tamil Nadu', '72', '4,402'],
+            ['AP & Telangana', '58', '3,264'],
+            ['Maharashtra', '46', '2,806'],
+            ['Gujarat', '38', '2,118'],
+          ],
+        },
+        {
+          title: 'Batch activities',
+          columns: ['Activity', 'Batches', 'Units'],
+          rows: [
+            ['Kit assembly', '142', '8,214'],
+            ['Model replacement', '88', '4,962'],
+            ['Consumable refill', '64', '3,580'],
+            ['Equipment repair', '32', '2,184'],
+          ],
+        },
+      ],
+    });
+  </script>
+</body>
+</html>
