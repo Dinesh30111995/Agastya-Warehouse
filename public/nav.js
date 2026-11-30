@@ -5,10 +5,10 @@ const APP_NAME = (window.APP_BRAND && window.APP_BRAND.name) || 'Agastya';
 
 const NAV_LINKS = [
   { href: '/', label: 'Users' },
-  { href: '/volunteers.html', label: 'Volunteer' },
-  { href: '/cohort.html', label: 'Cohort' },
-  { href: '/batch-distribution.html', label: 'Batch Distribution' },
-  { href: '/audits.html', label: 'Audit' },
+  { href: 'volunteers.html', label: 'Volunteer' },
+  { href: 'cohort.html', label: 'Cohort' },
+  { href: 'batch-distribution.html', label: 'Batch Distribution' },
+  { href: 'audits.html', label: 'Audit' },
 ];
 
 /**
