@@ -401,7 +401,7 @@
           passwordInput.select();
           return;
         }
-        location.replace(safeNext());
+        location.replace('/warehouse/' + safeNext());
       } catch {
         showError('Could not reach the server. Check your connection and retry.');
       } finally {

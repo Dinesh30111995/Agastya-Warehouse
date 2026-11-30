@@ -4,7 +4,7 @@
 const APP_NAME = (window.APP_BRAND && window.APP_BRAND.name) || 'Agastya';
 
 const NAV_LINKS = [
-  { href: '/', label: 'Users' },
+  { href: '', label: 'Users' },
   { href: 'volunteers.html', label: 'Volunteer' },
   { href: 'cohort.html', label: 'Cohort' },
   { href: 'batch-distribution.html', label: 'Batch Distribution' },
@@ -55,7 +55,7 @@ window.whenSignedIn = fetch('api/auth/me')
   const navbar = `
     <nav class="app-nav">
       <div class="app-nav-inner">
-        <a class="app-brand" href="/">
+        <a class="app-brand" href="">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
             <path d="M2 9.6 12 4l10 5.6" stroke="#60a5fa" stroke-width="1.8"
                   stroke-linecap="round" stroke-linejoin="round"/>
