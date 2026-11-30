@@ -76,8 +76,8 @@
     .entry-head { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
     .raw { font-size: .68rem; color: #94a3b8; }
   </style>
-  <script src="/brand.js"></script>
-  <script src="/nav.js" defer></script>
+  <script src="brand.js"></script>
+  <script src="nav.js" defer></script>
 </head>
 <body data-page="Audit Coverage">
   <div id="nav"></div>
@@ -565,7 +565,7 @@
       cell.innerHTML = `<span class="spinner-border spinner-border-sm"></span>
         <span class="small text-muted">Scanning ${esc(auditTable)}...</span>`;
       try {
-        const res = await fetch('/api/audit-actions?table=' + encodeURIComponent(auditTable));
+        const res = await fetch('api/audit-actions?table=' + encodeURIComponent(auditTable));
         const body = await res.json();
         if (!res.ok) throw new Error(body.error || res.statusText);
         loadedActions.set(auditTable, body);
@@ -856,7 +856,7 @@
       if (rec.q) params.set('q', rec.q);
 
       try {
-        const res = await fetch('/api/audit-records?' + params);
+        const res = await fetch('api/audit-records?' + params);
         const d = await res.json();
         if (!res.ok) throw new Error(d.error || res.statusText);
 
@@ -1005,7 +1005,7 @@
 
     // Coverage overview and the source list are independent; the records table
     // only needs the sources, so it does not wait for the 269-table scan.
-    fetch('/api/audit-sources')
+    fetch('api/audit-sources')
       .then(r => r.json())
       .then(body => {
         if (body.error) throw new Error(body.error);
@@ -1014,7 +1014,7 @@
       .catch(() => { /* the picker stays on its default option */ })
       .finally(loadRecords);
 
-    fetch('/api/audit-overview')
+    fetch('api/audit-overview')
       .then(r => r.json())
       .then(body => {
         if (body.error) throw new Error(body.error);

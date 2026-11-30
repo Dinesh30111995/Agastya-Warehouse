@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Users</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-  <script src="/brand.js"></script>
-  <script src="/nav.js" defer></script>
-  <link href="/app.css" rel="stylesheet">
+  <script src="brand.js"></script>
+  <script src="nav.js" defer></script>
+  <link href="app.css" rel="stylesheet">
   <style>
     /* Page-specific only: shared table styling lives in /app.css */
     .skeleton-row td { padding: .75rem; }
@@ -269,7 +269,7 @@
       if (state.roleId) params.set('roleId', state.roleId);
 
       const link = el('csv');
-      link.href = `/api/users.csv?${params}`;
+      link.href = `api/users.csv?${params}`;
       el('csvLabel').textContent = total
         ? `Download CSV (${nf.format(total)})`
         : 'Download CSV';
@@ -290,7 +290,7 @@
       if (state.roleId) params.set('roleId', state.roleId);
 
       try {
-        const res = await fetch(`/api/users?${params}`);
+        const res = await fetch(`api/users?${params}`);
         if (res.status === 401) { location.replace('/login.html?next=%2F'); return; }
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || res.statusText);
@@ -322,7 +322,7 @@
 
     async function loadFacets() {
       try {
-        const res = await fetch('/api/users/facets');
+        const res = await fetch('api/users/facets');
         if (!res.ok) return;
         const { roles, summary } = await res.json();
         renderStats(summary);

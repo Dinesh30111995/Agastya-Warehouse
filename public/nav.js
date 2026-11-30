@@ -22,7 +22,7 @@ window.csrfToken = null;
 const escapeHtml = (s) => String(s ?? '').replace(/[&<>"']/g, (c) =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-window.whenSignedIn = fetch('/api/auth/me')
+window.whenSignedIn = fetch('api/auth/me')
   .then((res) => {
     if (res.status === 401) {
       location.replace('/login.html?next=' + encodeURIComponent(location.pathname));
@@ -206,7 +206,7 @@ function wireMenu() {
     btn.disabled = true;
     btn.textContent = 'Signing out...';
     try {
-      await fetch('/api/auth/logout', {
+      await fetch('api/auth/logout', {
         method: 'POST',
         headers: { 'X-CSRF-Token': window.csrfToken || '' },
       });
